@@ -22,5 +22,6 @@ export const AGENT_CONTRACTS: AgentContract[] = [
 
 export function requiresApproval(agentId: string, action: string): boolean {
   const c = AGENT_CONTRACTS.find(a=>a.id===agentId);
-  return c ? c.requiresHumanApprovalFor.includes(action) : true;
+  return !c || !c.allowedTools.includes(action) || c.requiresHumanApprovalFor.includes(action);
 }
+

@@ -9,3 +9,8 @@ test('phone assist requires approval for binding appointment', () => {
 test('unknown agent defaults to approval required', () => {
   assert.equal(requiresApproval('X','anything'), true);
 });
+
+
+test('unlisted actions require approval', () => {
+  assert.equal(requiresApproval('PHONE-ASSIST','unknown_action'), true);
+});

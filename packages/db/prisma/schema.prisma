@@ -473,3 +473,40 @@ model SystemSetting {
   value     Json
   updatedAt DateTime @updatedAt
 }
+
+
+model ErpRecord {
+  id        String   @id @default(uuid())
+  kind      String
+  status    String
+  number    String?  @unique
+  data      Json
+  version   Int      @default(1)
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([kind, status])
+}
+
+model ErpSequence {
+  key   String @id
+  value Int
+}
+
+model AiUsage {
+  id        String   @id @default(uuid())
+  userId    String
+  month     String
+  module    String
+  reserved  Int
+  actual    Int?
+  status    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([month, userId])
+}
+
+model AiBudget {
+  key   String @id
+  limit Int
+}
