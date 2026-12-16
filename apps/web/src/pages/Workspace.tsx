@@ -25,7 +25,7 @@ const native:Record<string,{label:string; fields:Field[]}>={
   '/manufacturers':{label:'Hersteller',fields:[f('name','Name'),f('website','Website',undefined,{optional:true}),f('supportPhone','Supporttelefon',undefined,{optional:true})]}
 };
 const erp:Record<string,{label:string; fields:Field[]}>={
-  offers:{label:'Angebote',fields:commercial},orders:{label:'Aufträge',fields:commercial},invoices:{label:'Rechnungen',fields:commercial},
+  offers:{label:'Angebote',fields:commercial},orders:{label:'Aufträge',fields:commercial},invoices:{label:'Rechnungen',fields:[...commercial,f('serviceDate','Leistungsdatum (JJJJ-MM-TT)',undefined,{optional:true}),f('dueDate','Fällig am (JJJJ-MM-TT)',undefined,{optional:true}),f('buyerReference','Käuferreferenz / Leitweg-ID',undefined,{optional:true})]},
   purchases:{label:'Bestellungen',fields:[title,ref('supplierId','Lieferant','/suppliers'),lines]},
   stock:{label:'Lagerplätze',fields:[title,ref('materialId','Material','/materials'),f('quantity','Menge','number'),f('location','Lagerort')]},
   maintenance:{label:'Wartungspläne',fields:[title,ref('assetId','Anlage','/assets'),date('dueAt','Fällig am'),f('intervalDays','Intervall in Tagen','number')]},
@@ -94,17 +94,36 @@ export function Workspace({section}:{section:'native'|'erp'}) {
     const extra:any={};
     if(act==='pay') {const v=prompt('Zahlungsbetrag in Cent');if(!v)return;extra.amountCents=Number(v);}
     if(act==='move') {const v=prompt('Bestandsänderung (positiv oder negativ)');if(!v)return;extra.delta=Number(v);extra.reason=prompt('Grund der Änderung');if(!extra.reason)return;}
-    if(act==='reject') {extra.reason=prompt('Grund der Ablehnung');if(!extra.reason)return;}
-    try {await api(path+'/'+row.id+'/action',{action:act,version:row.version,...extra});setRefresh(n=>n+1);} catch(e){setError((e as Error).message);}
+    if(['reject','reverse','reverse_payment'].includes(act)) {extra.reason=prompt('Grund der Ablehnung');if(!extra.reason)return;}
+    try {
+      if(act==='supplier') {await api('/integrations/supplier/live/orders/'+row.id+'/submit',{});setRefresh(n=>n+1);return;}
+      if(act==='reconcile') {
+        const outcome=prompt('Ergebnis: accepted oder not_received');if(!outcome)return;
+        const reference=prompt('Lieferantenreferenz / Prüfbeleg');const reason=prompt('Begründung');if(!reference||!reason)return;
+        await api('/integrations/supplier/live/orders/'+row.id+'/reconcile',{outcome,reference,reason});setRefresh(n=>n+1);return;
+      }
+      await api(path+'/'+row.id+'/action',{action:act,version:row.version,...extra});setRefresh(n=>n+1);} catch(e){setError((e as Error).message);}
   }
-  const actionLabels:Record<string,string>={submit:'Einreichen',approve:'Freigeben',reject:'Zurückweisen',convert:'Weiterführen',pay:'Zahlung erfassen',receive:'Wareneingang',move:'Bestand ändern',complete:'Abschließen',cancel:'Stornieren',due:'Wartung fällig'};
+  const actionLabels:Record<string,string>={submit:'Einreichen',approve:'Freigeben',reject:'Zurückweisen',convert:'Weiterführen',pay:'Zahlung erfassen',receive:'Wareneingang',move:'Bestand ändern',complete:'Abschließen',cancel:'Stornieren',due:'Wartung fällig',post:'Buchen',reverse:'Rechnung gegenbuchen',reverse_payment:'Letzte Zahlung gegenbuchen',supplier:'An Lieferanten senden',reconcile:'Lieferstatus klären'};
   function actions(r:any) {
     if(r.status==='DRAFT')return ['submit','cancel'];
     if(r.status==='PENDING')return ['approve','reject','cancel'];
-    if(r.status==='APPROVED')return selected==='purchases'?['receive']:selected==='invoices'?['pay']:selected==='time'||selected==='reports'?['complete']:['convert'];
-    if(r.status==='PART_PAID')return ['pay'];
+    if(r.status==='APPROVED')return selected==='purchases'?['supplier','receive']:selected==='invoices'?['post']:selected==='time'||selected==='reports'?['complete']:['convert'];
+    if(r.status==='POSTED')return ['pay','reverse'];
+    if(r.status==='PART_PAID')return ['pay','reverse_payment'];
+    if(r.status==='PAID')return ['reverse_payment'];
+    if(r.status==='SUBMITTED')return ['receive'];
+    if(r.status==='SUBMISSION_UNKNOWN'||r.status==='SUBMITTING')return ['reconcile'];
     if(r.status==='ACTIVE')return selected==='stock'?['move']:selected==='maintenance'?['due','cancel']:selected==='tasks'?['complete','cancel']:['cancel'];
     return [];
+  }
+  async function downloadXml(row:any) {
+    try {
+      const token=sessionStorage.getItem('maas_token');
+      const r=await fetch((import.meta.env.VITE_API_URL||'/api')+'/einvoices/'+row.id+'/xml',{headers:{Authorization:'Bearer '+token}});
+      if(!r.ok)throw new Error((await r.json()).error||'Download fehlgeschlagen');
+      const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='invoice-'+row.id+'.xml';a.click();URL.revokeObjectURL(url);
+    }catch(e){setError((e as Error).message);}
   }
   async function nativeAction(row:any,act:string) {
     try {
@@ -128,7 +147,7 @@ export function Workspace({section}:{section:'native'|'erp'}) {
     {edit&&<div className="card"><h3>Entwurf bearbeiten</h3><Form key={edit.id} fields={entries[selected].fields} initial={edit.data} onSave={async data=>{await api(path+'/'+edit.id+'/edit',{version:edit.version,data});setEdit(null);setRefresh(n=>n+1);}}/><button onClick={()=>setEdit(null)}>Schließen</button></div>}
     <div className="card tablewrap"><table><thead><tr><th>Eintrag</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>
       {rows.map(r=><tr key={r.id}><td><strong>{r.number||display(r)}</strong><details><summary>Details</summary><pre>{JSON.stringify(r.data||r,null,2)}</pre></details></td><td>{r.status||'—'}</td>
-        <td>{section==='native'&&selected==='/work-orders'&&r.status==='PLANNED'&&<button onClick={()=>nativeAction(r,'assign')}>Zuweisen</button>}
+        <td>{section==='erp'&&selected==='invoices'&&['POSTED','PART_PAID','PAID'].includes(r.status)&&<button onClick={()=>void downloadXml(r)}>XRechnung XML</button>}{section==='native'&&selected==='/work-orders'&&r.status==='PLANNED'&&<button onClick={()=>nativeAction(r,'assign')}>Zuweisen</button>}
         {section==='native'&&selected==='/appointments'&&r.status==='PROPOSED'&&<button onClick={()=>nativeAction(r,'confirm')}>Bestätigen</button>}
         {section==='native'&&selected==='/service-cases'&&<button onClick={()=>nativeAction(r,'workflow')}>Workflow starten</button>}
         {section==='erp'&&['DRAFT','ACTIVE'].includes(r.status)&&selected!=='stock'&&<button onClick={()=>setEdit(r)}>Bearbeiten</button>}

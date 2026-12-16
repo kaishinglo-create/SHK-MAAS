@@ -510,3 +510,54 @@ model AiBudget {
   key   String @id
   limit Int
 }
+
+model LedgerEntry {
+  id        String       @id @default(uuid())
+  sourceKey String       @unique
+  bookedAt  DateTime
+  period    String
+  memo      String
+  actorId   String
+  createdTx BigInt       @default(dbgenerated("txid_current()"))
+  createdAt DateTime     @default(now())
+  lines     LedgerLine[]
+  @@index([period])
+}
+
+model LedgerLine {
+  id        String      @id @default(uuid())
+  entryId   String
+  entry     LedgerEntry @relation(fields:[entryId],references:[id])
+  account   String
+  cents     Int
+  @@index([account])
+}
+
+model LedgerPeriod {
+  period    String   @id
+  closedAt  DateTime
+  closedBy  String
+}
+
+model SyncReceipt {
+  id        String   @id @default(uuid())
+  userId    String
+  clientId  String
+  hash      String
+  result    Json
+  createdAt DateTime @default(now())
+  @@unique([userId,clientId])
+}
+
+model VoiceEvent {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  createdAt DateTime @default(now())
+}
+
+model InvoiceArtifact {
+  invoiceId String   @id
+  xml       String
+  sha256    String
+  createdAt DateTime @default(now())
+}

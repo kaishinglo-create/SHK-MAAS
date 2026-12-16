@@ -74,11 +74,22 @@ export function Phone() {
 }
 export function Integrations() {
   const [query,setQuery]=useState(''),[result,setResult]=useState<any>(),[error,setError]=useState('');
-  async function lookup(type:'supplier'|'manufacturer') {try{setError('');const r=await api('/integrations/'+type+'/'+(type==='supplier'?'search?q=':'lookup?serial=')+encodeURIComponent(query));setResult(r);}catch(e){setError((e as Error).message);}}
+  async function lookup(type:'supplier'|'manufacturer'|'live') {try{setError('');const r=await api('/integrations/'+type+'/'+(type==='supplier'?'search?q=':type==='live'?'live/search?q=':'lookup?serial=')+encodeURIComponent(query));setResult(r);}catch(e){setError((e as Error).message);}}
   return <Page title="Großhandel & Hersteller" subtitle="Lokale Testadapter">
     <div className="card form"><label>Artikelbegriff oder Seriennummer<input value={query} onChange={e=>setQuery(e.target.value)}/></label>
-      <div><button disabled={!query} onClick={()=>void lookup('supplier')}>Artikel suchen</button><button disabled={!query} onClick={()=>void lookup('manufacturer')}>Anlage suchen</button></div>
+      <div><button disabled={!query} onClick={()=>void lookup('supplier')}>Artikel suchen</button><button disabled={!query} onClick={()=>void lookup('manufacturer')}>Anlage suchen</button><button disabled={!query} onClick={()=>void lookup('live')}>Live-Katalog suchen</button></div>
       {error&&<p className="error">{error}</p>}{result&&<pre>{JSON.stringify(result,null,2)}</pre>}
     </div>
+  </Page>;
+}
+
+export function Ledger() {
+  const [entries,setEntries]=useState<any[]>([]),[error,setError]=useState(''),[period,setPeriod]=useState('');
+  const load=()=>api('/ledger/journal'+(period?'?period='+encodeURIComponent(period):'')).then(r=>setEntries(r.entries)).catch(e=>setError(e.message));
+  useEffect(()=>{void load();},[]);
+  async function close(){if(!period||!confirm('Periode dauerhaft schließen?'))return;try{await api('/ledger/periods/close',{period});setError('Periode geschlossen.');void load();}catch(e){setError((e as Error).message);}}
+  return <Page title="Buchungsjournal" subtitle="Unveränderliche Buchungen in Cent">
+    <div className="card"><input type="month" value={period} onChange={e=>setPeriod(e.target.value)}/><button onClick={()=>void load()}>Anzeigen</button><button onClick={()=>void close()}>Periode schließen</button></div>
+    {error&&<p>{error}</p>}{entries.map(e=><div className="card" key={e.id}><strong>{e.memo}</strong> · {e.period}<pre>{JSON.stringify(e.lines,null,2)}</pre></div>)}
   </Page>;
 }

@@ -1,3 +1,7 @@
+import { registerEinvoice } from './einvoice.js';
+import { registerLiveSupplier } from './supplier-live.js';
+import { registerTwilio } from './twilio.js';
+import { registerLedger } from './ledger.js';
 import { registerAi } from './ai.js';
 import { registerErp } from './erp.js';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
@@ -125,6 +129,10 @@ export async function buildApp() {
   }
 
   registerErp(app, requirePerm);
+  registerLedger(app, requirePerm);
+  registerEinvoice(app, requirePerm);
+  registerTwilio(app);
+  registerLiveSupplier(app, requirePerm);
   registerAi(app, requirePerm);
   app.get('/me', { preHandler: [requireAuth] }, async (req: AuthedRequest) => ({ user: req.user }));
 

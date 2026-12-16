@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { prisma, Prisma } from '@maas/db';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { createHash } from 'node:crypto';
+import { invoiceSnapshot } from './einvoice.js';
+import { postLedger, reverseLedger } from './ledger.js';
 import { hasPermission, type Permission, type Role } from '@maas/shared';
 
 type AuthRequest = FastifyRequest & { user?: { sub: string; role: Role; deviceId:string; email:string } };
@@ -11,7 +14,7 @@ const cents = z.number().int().min(0).max(100_000_000);
 const quantity = z.number().int().min(1).max(1_000_000);
 const date = z.string().datetime();
 const line = z.object({ description: text, quantity, unitCents: cents, materialId: id.optional() }).strict();
-const commercial = z.object({ title: text, customerId: id, vatPercent:z.number().int().min(0).max(100).default(19), lines: z.array(line).min(1).max(200), note: z.string().max(4000).optional() }).strict();
+const commercial = z.object({ title: text, customerId: id, vatPercent:z.number().int().min(0).max(100).default(19), serviceDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), buyerReference:z.string().min(1).max(200).optional(), dueDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), lines: z.array(line).min(1).max(200), note: z.string().max(4000).optional() }).strict();
 const schemas = {
   offers: commercial,
   orders: commercial,
@@ -72,15 +75,28 @@ async function create(tx: Prisma.TransactionClient, kind: Kind, data: any, actor
 }
 export function registerErp(app: FastifyInstance, guard: Guard) {
   app.post('/field/orders/:id/report',{preHandler:[guard('workorders:read')]},async (req:AuthRequest)=>{
-    const body=z.object({note:z.string().min(1).max(12000),minutes:z.number().int().min(1).max(1440)}).parse(req.body);
-    const order=await prisma.workOrder.findUnique({where:{id:id.parse((req.params as any).id)}});
-    if(!order || order.assignedUserId!==req.user!.sub) fail('FORBIDDEN',403);
-    if(order.status==='CANCELLED') fail('ORDER_CANCELLED');
-    return prisma.$transaction(async tx=>{
-      const report=await create(tx,'reports',{title:'Montagebericht',workOrderId:order.id,note:body.note},req.user!.sub);
-      const time=await create(tx,'time',{title:'Arbeitszeit',workOrderId:order.id,minutes:body.minutes,date:new Date().toISOString()},req.user!.sub);
-      return {report,time};
-    });
+    const body=z.object({clientId:id,note:z.string().min(1).max(12000),minutes:z.number().int().min(1).max(1440)}).parse(req.body);
+    const orderId=id.parse((req.params as any).id), actor=req.user!.sub;
+    const hash=createHash('sha256').update(JSON.stringify([orderId,body.note,body.minutes])).digest('hex');
+    async function receipt() {
+      const r=await prisma.syncReceipt.findUnique({where:{userId_clientId:{userId:actor,clientId:body.clientId}}});
+      if(!r)return null;
+      if(r.hash!==hash) fail('IDEMPOTENCY_CONFLICT');
+      return r.result;
+    }
+    const previous=await receipt();if(previous)return previous;
+    try {
+      return await prisma.$transaction(async tx=>{
+        const order=await tx.workOrder.findUnique({where:{id:orderId}});
+        if(!order || order.assignedUserId!==actor) fail('FORBIDDEN',403);
+        if(order.status==='CANCELLED') fail('ORDER_CANCELLED');
+        const report=await create(tx,'reports',{title:'Montagebericht',workOrderId:order.id,note:body.note},actor);
+        const time=await create(tx,'time',{title:'Arbeitszeit',workOrderId:order.id,minutes:body.minutes,date:new Date().toISOString()},actor);
+        const result={reportId:report.id,timeId:time.id};
+        await tx.syncReceipt.create({data:{userId:actor,clientId:body.clientId,hash,result}});
+        return result;
+      });
+    } catch(e) {const r=await receipt();if(r)return r;throw e;}
   });
   app.get('/erp/catalog',{preHandler:[guard('erp:read')]}, async()=>({items:kinds.map(kind=>({kind,label:labels[kind],fields:fields[kind]}))}));
   app.get('/erp/records/:kind',{preHandler:[guard('erp:read')]},async (req:AuthRequest)=>{
@@ -115,8 +131,8 @@ export function registerErp(app: FastifyInstance, guard: Guard) {
   app.post('/erp/records/:kind/:id/action',{preHandler:[guard('erp:write')]},async (req:AuthRequest)=>{
     const kind=kindOf((req.params as any).kind);
     access(kind,req.user!.role,true);
-    const body=z.object({action:z.enum(['submit','approve','reject','convert','pay','receive','move','complete','cancel','due']),version:quantity,amountCents:cents.optional(),delta:z.number().int().min(-1_000_000).max(1_000_000).optional(),reason:z.string().min(1).max(500).optional()}).parse(req.body);
-    if (['approve','reject','receive'].includes(body.action)) {
+    const body=z.object({action:z.enum(['submit','approve','reject','convert','post','pay','reverse_payment','reverse','receive','move','complete','cancel','due']),version:quantity,amountCents:cents.optional(),delta:z.number().int().min(-1_000_000).max(1_000_000).optional(),reason:z.string().min(1).max(500).optional()}).parse(req.body);
+    if (['approve','reject','receive','post','reverse','reverse_payment'].includes(body.action)) {
       if (!hasPermission(req.user!.role,'erp:approve')) fail('FORBIDDEN',403);
     }
     return prisma.$transaction(async tx=>{
@@ -135,13 +151,35 @@ export function registerErp(app: FastifyInstance, guard: Guard) {
         access(target,req.user!.role,true);
         result=await create(tx,target,commercial.parse(data),actor);
         status='CONVERTED';
-      } else if (body.action==='pay' && kind==='invoices' && ['APPROVED','PART_PAID'].includes(status) && body.amountCents && body.amountCents>0) {
+      } else if (body.action==='post' && kind==='invoices' && status==='APPROVED') {
+        if(!hasPermission(req.user!.role,'invoices:approve')) fail('FORBIDDEN',403);
+        data.invoiceSnapshot=await invoiceSnapshot(tx,data,rec.number!);
+        const net=total(data), amount=gross(data), tax=amount-net;
+        result=await postLedger(tx,'invoice:'+rec.id,'Rechnung '+rec.number,actor,[
+          {account:'AR',cents:amount},{account:'REVENUE',cents:-net},
+          ...(tax?[{account:'VAT_OUTPUT' as const,cents:-tax}]:[])
+        ]);
+        status='POSTED';
+      } else if (body.action==='reverse' && kind==='invoices' && status==='POSTED' && body.reason) {
+        if(!hasPermission(req.user!.role,'invoices:approve')) fail('FORBIDDEN',403);
+        result=await reverseLedger(tx,'invoice:'+rec.id,actor,body.reason);
+        status='CANCELLED';
+      } else if (body.action==='reverse_payment' && kind==='invoices' && ['PART_PAID','PAID'].includes(status) && body.reason) {
+        if(!hasPermission(req.user!.role,'invoices:approve')) fail('FORBIDDEN',403);
+        const last=(data.payments??[]).at(-1);
+        if(!last?.sourceKey) fail('PAYMENT_NOT_REVERSIBLE');
+        result=await reverseLedger(tx,last.sourceKey,actor,body.reason);
+        data.payments.pop();data.paidCents-=last.amountCents;
+        status=data.paidCents?'PART_PAID':'POSTED';
+      } else if (body.action==='pay' && kind==='invoices' && ['POSTED','PART_PAID'].includes(status) && body.amountCents && body.amountCents>0) {
         const paid=(data.paidCents??0)+body.amountCents;
         if (paid>gross(data)) fail('PAYMENT_EXCEEDS_BALANCE',400);
+        const sourceKey='payment:'+rec.id+':'+rec.version;
+        result=await postLedger(tx,sourceKey,'Zahlung '+rec.number,actor,[{account:'BANK',cents:body.amountCents},{account:'AR',cents:-body.amountCents}]);
         data.paidCents=paid;
-        data.payments=[...(data.payments??[]),{amountCents:body.amountCents,at:new Date().toISOString(),actor}];
+        data.payments=[...(data.payments??[]),{sourceKey,amountCents:body.amountCents,at:new Date().toISOString(),actor}];
         status=paid===gross(data)?'PAID':'PART_PAID';
-      } else if (body.action==='receive' && kind==='purchases' && status==='APPROVED') {
+      } else if (body.action==='receive' && kind==='purchases' && ['APPROVED','SUBMITTED'].includes(status)) {
         for (const l of data.lines) {
           if (!l.materialId) fail('MATERIAL_REQUIRED_FOR_RECEIPT',400);
           const stock=await tx.erpRecord.findMany({where:{kind:'stock',status:'ACTIVE'}});

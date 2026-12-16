@@ -64,3 +64,40 @@ Der ERP-Integrationstest benötigt eine isolierte, migrierte Testdatenbank und l
 ## Grenzen
 
 Die Anwendung ist ein Prototyp. Rechnungsnummern und Zahlungsstatus dienen der lokalen Erprobung. Steuerliche Pflichtangaben, GoBD-konforme Buchführung, revisionssichere Belegarchivierung, Storno- und Korrekturverfahren sowie verbindliche Buchungsschnittstellen sind offen. Dokumente sind Referenzen, kein Dateiarchiv. Die Monteuransicht benötigt eine aktive Verbindung. Live-Telefonie, Großhändler- und Hersteller-APIs benötigen separat geprüfte Adapter und Zugangsdaten. Vor einem Betrieb mit echten Daten sind unter anderem Datenschutz-, Sicherheits-, Backup- und Wiederherstellungstests erforderlich.
+
+## Erweiterter Stand
+
+Das Journal erzeugt ausgeglichene, unveränderliche Buchungssätze. Rechnungen werden nach Freigabe gesondert gebucht. Zahlungen und Gegenbuchungen erhalten eigene Sätze. Perioden können endgültig geschlossen werden. Die Datenbank erzwingt Ausgeglichenheit und verhindert Änderungen an Journalzeilen. Die Konten sind interne Beispielkonten und benötigen eine fachliche Kontenrahmen-Zuordnung.
+
+### E-Rechnungen
+
+Für einfache EUR-Rechnungen mit einheitlichem Steuersatz 7 % oder 19 % gibt es einen XRechnung-UBL-Export. Beim Buchen werden Verkäufer- und Käuferdaten sowie Leistungsdatum, Fälligkeit und Käuferreferenz eingefroren. `MAAS_EINVOICE_SELLER` erwartet JSON mit `name`, `street`, `zip`, `city`, `country`, `email`, `vatId`, `contact`, `phone` und `iban`. Beim Kunden müssen Anschrift und E-Mail vorliegen. Die Rechnungsfelder sind vor dem Buchen auszufüllen.
+
+Der Export erfordert einen lokal installierten Validator-Wrapper unter `MAAS_XRECHNUNG_VALIDATOR`. Er erhält den XML-Dateipfad als einziges Argument und muss ausschließlich bei erfolgreicher Prüfung mit Exitcode 0 enden. Geeignet ist ein zur Zielversion passender KoSIT-Validator mit XRechnung-Konfiguration. Erfolgreich geprüfte XML-Dateien werden unveränderlich gespeichert. Der Validator selbst und eine fachliche Abnahme sind noch einzurichten. Steuerliche Sonderfälle, Steuererklärungen, vollständige Kreditoren- und Anlagenbuchhaltung sowie eine geprüfte GoBD-Verfahrensdokumentation sind offen.
+
+### Telefonie
+
+Twilio ist standardmäßig deaktiviert. Für den Betrieb werden Account-SID, Auth-Token, öffentliche HTTPS-Origin und eine feste Weiterleitungsnummer über die `MAAS_TWILIO_*`-Variablen benötigt. Im Twilio-Konto den eingehenden Voice-Webhook auf `/twilio/voice` und den Status-Callback auf `/twilio/status` als POST einstellen. Die öffentliche Origin muss exakt der von Twilio aufgerufenen Origin entsprechen. Signaturen werden mit dem offiziellen SDK geprüft. Wiederholte Ereignisse werden dedupliziert. Gespräche werden weitergeleitet und nicht aufgezeichnet. Live-Test und Kostenfreigabe stehen aus.
+
+### Lieferanten
+
+Der HTTPS-Adapter verwendet einen konfigurierten Lieferanten und Bearer-Token. `MAAS_SUPPLIER_BASE_URL` bezeichnet die vertrauenswürdige Basis-URL. `MAAS_SUPPLIER_ID` ist die UUID des passenden lokalen Lieferanten. `GET /products?query=...` erwartet JSON mit `items` und je Artikel `sku`, `name`, optional `priceCents` und `availability`. `POST /orders` erwartet `reference`, `supplierId` und `items` mit `sku` und `quantity`. Die Antwort enthält `orderId`. Der Header `Idempotency-Key` enthält die lokale Bestell-ID.
+
+Bestellungen sind zusätzlich durch `MAAS_SUPPLIER_ORDER_ENABLED` gesperrt. Bei unklarem Ausgang muss der Lieferant vor einer erneuten Übermittlung geprüft werden. Der konkrete Großhändler muss diesen Vertrag unterstützen oder einen eigenen Adapter erhalten. Es wurden keine echten Bestellungen ausgelöst.
+
+### Offline-Berichte
+
+Die produktiv gebaute Monteur-Webansicht speichert zuletzt geladene Aufträge und ausstehende Berichte in IndexedDB. Nach erfolgreicher Anmeldung und Wiederverbindung werden Berichte mit stabiler Client-ID übertragen. Der Server prüft Benutzer, Auftragszuweisung und Nutzdaten-Hash. Konflikte bleiben zur Prüfung auf dem Gerät. Auftragsstatusänderungen erfordern eine Verbindung. Die PWA benötigt HTTPS oder localhost und eine gemeinsame Origin mit dem API-Reverse-Proxy unter `/api`. Ein verlorenes Gerät kann lokal gespeicherte Daten enthalten. Geräteschutz und Löschkonzept sind vor dem Einsatz zu prüfen.
+
+### Abnahme vor Produktion
+
+- Steuerberatung, Buchungsregeln, Kontenplan, Periodenabschluss und E-Rechnungs-Validator fachlich abnehmen.
+- Originalbelege, Aufbewahrung, Zugriffsschutz, manipulationsgeschützte Backups und Wiederherstellung prüfen.
+- Twilio und den konkreten Lieferanten in einer Testumgebung mit eigenen Zugangsdaten prüfen.
+- Offline-Konflikte, Geräteverlust, Sitzungsablauf und Browser-Speichergrenzen testen.
+- Datenbankrollen und getrennte Betriebs- und Migrationsrechte einrichten. Die Anwendung benötigt für Produktion eingeschränkte Rechte.
+
+Referenzen für die fachliche Prüfung
+
+- [BMF zur E-Rechnung](https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html)
+- [Twilio zur Webhook-Validierung](https://www.twilio.com/docs/usage/security)
