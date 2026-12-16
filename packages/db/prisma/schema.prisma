@@ -1,0 +1,475 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum DeviceStatus {
+  PENDING
+  ACTIVE
+  REVOKED
+}
+
+enum ServiceCasePriority {
+  LOW
+  NORMAL
+  HIGH
+  EMERGENCY
+}
+
+enum ServiceCaseSource {
+  PHONE
+  EMAIL
+  MANUAL
+  WHATSAPP
+  PORTAL
+}
+
+enum ServiceCaseStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+enum WorkOrderStatus {
+  PLANNED
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+enum AppointmentStatus {
+  PROPOSED
+  CONFIRMED
+  CANCELLED
+}
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  users       User[]
+  createdAt   DateTime @default(now())
+}
+
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  displayName  String
+  passwordHash String
+  status       UserStatus @default(ACTIVE)
+  roleId       String
+  role         Role       @relation(fields: [roleId], references: [id])
+  workOrders   WorkOrder[] @relation("AssignedWorkOrders")
+  auditLogs    AuditLog[] @relation("AuditActor")
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+model Device {
+  id         String       @id @default(uuid())
+  name       String
+  deviceType String
+  fingerprint String      @unique
+  status     DeviceStatus @default(PENDING)
+  enrolledBy String?
+  lastSeenAt DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+}
+
+model Customer {
+  id          String       @id @default(uuid())
+  companyName String?
+  firstName   String
+  lastName    String
+  email       String?
+  phone       String?
+  street      String?
+  zip         String?
+  city        String?
+  country     String?      @default("DE")
+  notes       String?
+  properties  Property[]
+  serviceCases ServiceCase[]
+  callRecords CallRecord[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model Property {
+  id         String    @id @default(uuid())
+  customerId String
+  customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name       String
+  street     String
+  zip        String
+  city       String
+  country    String    @default("DE")
+  accessNotes String?
+  assets     Asset[]
+  serviceCases ServiceCase[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+model Manufacturer {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  website   String?
+  supportPhone String?
+  assets    Asset[]
+  materials Material[]
+  createdAt DateTime @default(now())
+}
+
+model Supplier {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  email     String?
+  phone     String?
+  website   String?
+  materials Material[]
+  createdAt DateTime @default(now())
+}
+
+model Asset {
+  id             String        @id @default(uuid())
+  propertyId     String
+  property       Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  manufacturerId String?
+  manufacturer   Manufacturer? @relation(fields: [manufacturerId], references: [id])
+  type           String
+  model          String?
+  serialNumber   String?
+  installationYear Int?
+  notes          String?
+  serviceCases   ServiceCase[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+model ServiceCase {
+  id          String              @id @default(uuid())
+  customerId  String
+  customer    Customer            @relation(fields: [customerId], references: [id])
+  propertyId  String?
+  property    Property?           @relation(fields: [propertyId], references: [id])
+  assetId     String?
+  asset       Asset?              @relation(fields: [assetId], references: [id])
+  title       String
+  description String
+  priority    ServiceCasePriority @default(NORMAL)
+  source      ServiceCaseSource   @default(MANUAL)
+  status      ServiceCaseStatus   @default(OPEN)
+  workOrders  WorkOrder[]
+  callRecords CallRecord[]
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+}
+
+model WorkOrder {
+  id             String          @id @default(uuid())
+  serviceCaseId  String
+  serviceCase    ServiceCase     @relation(fields: [serviceCaseId], references: [id], onDelete: Cascade)
+  assignedUserId String?
+  assignedUser   User?           @relation("AssignedWorkOrders", fields: [assignedUserId], references: [id])
+  status         WorkOrderStatus @default(PLANNED)
+  summary        String?
+  appointments   Appointment[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model Appointment {
+  id          String            @id @default(uuid())
+  workOrderId String
+  workOrder   WorkOrder         @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  startAt     DateTime
+  endAt       DateTime
+  status      AppointmentStatus @default(PROPOSED)
+  notes       String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+}
+
+model Material {
+  id                String        @id @default(uuid())
+  sku               String        @unique
+  name              String
+  unit              String
+  supplierId        String?
+  supplier          Supplier?     @relation(fields: [supplierId], references: [id])
+  manufacturerId    String?
+  manufacturer      Manufacturer? @relation(fields: [manufacturerId], references: [id])
+  purchasePriceCents Int?
+  salePriceCents    Int?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+}
+
+model CallRecord {
+  id             String        @id @default(uuid())
+  externalCallId String?
+  direction      CallDirection @default(INBOUND)
+  fromNumber     String
+  toNumber       String
+  startedAt      DateTime      @default(now())
+  endedAt        DateTime?
+  customerId     String?
+  customer       Customer?     @relation(fields: [customerId], references: [id])
+  serviceCaseId  String?
+  serviceCase    ServiceCase?  @relation(fields: [serviceCaseId], references: [id])
+  recordingEnabled Boolean     @default(false)
+  transcript     String?
+  summary        CallSummary?
+  createdAt      DateTime      @default(now())
+}
+
+model CallSummary {
+  id            String     @id @default(uuid())
+  callRecordId  String     @unique
+  callRecord    CallRecord @relation(fields: [callRecordId], references: [id], onDelete: Cascade)
+  summary       String
+  intent        String?
+  urgency       String?
+  nextAction    String?
+  extractedJson Json?
+  createdAt     DateTime   @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String?
+  actor     User?    @relation("AuditActor", fields: [actorId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+enum WorkflowStatus {
+  DRAFT
+  READY
+  RUNNING
+  WAITING_APPROVAL
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum WorkflowStepStatus {
+  PENDING
+  RUNNING
+  WAITING_APPROVAL
+  COMPLETED
+  FAILED
+  CANCELLED
+  SKIPPED
+}
+
+enum JobStatus {
+  QUEUED
+  LEASED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  DEAD_LETTER
+  CANCELLED
+  TIMED_OUT
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  REVOKED
+}
+
+model WorkflowDefinition {
+  id          String            @id @default(uuid())
+  key         String            @unique
+  name        String
+  description String?
+  active      Boolean           @default(true)
+  versions    WorkflowVersion[]
+  instances   WorkflowInstance[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+}
+
+model WorkflowVersion {
+  id           String             @id @default(uuid())
+  definitionId String
+  definition   WorkflowDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+  version      Int
+  spec         Json
+  checksum     String
+  publishedAt  DateTime           @default(now())
+  instances    WorkflowInstance[]
+  createdAt    DateTime           @default(now())
+
+  @@unique([definitionId, version])
+}
+
+model WorkflowInstance {
+  id           String            @id @default(uuid())
+  definitionId String
+  definition   WorkflowDefinition @relation(fields: [definitionId], references: [id])
+  versionId    String
+  version      WorkflowVersion   @relation(fields: [versionId], references: [id])
+  status       WorkflowStatus    @default(READY)
+  businessKey  String?
+  input        Json?
+  output       Json?
+  context      Json?
+  currentStep  String?
+  startedAt    DateTime?
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+  failedReason String?
+  steps        WorkflowStep[]
+  events       WorkflowEvent[]
+  jobs         JobExecution[]
+  approvals    ApprovalRequest[]
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@index([status])
+  @@index([businessKey])
+}
+
+model WorkflowStep {
+  id          String             @id @default(uuid())
+  instanceId  String
+  instance    WorkflowInstance   @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  stepKey     String
+  name        String
+  status      WorkflowStepStatus @default(PENDING)
+  dependsOn   Json?
+  input       Json?
+  output      Json?
+  error       String?
+  attempt     Int                @default(0)
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@unique([instanceId, stepKey])
+  @@index([instanceId, status])
+}
+
+model WorkflowEvent {
+  id         String           @id @default(uuid())
+  instanceId String
+  instance   WorkflowInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  type       String
+  stepKey    String?
+  payload    Json?
+  actorId    String?
+  createdAt  DateTime         @default(now())
+
+  @@index([instanceId, createdAt])
+}
+
+model ApprovalRequest {
+  id          String           @id @default(uuid())
+  instanceId  String?
+  instance    WorkflowInstance? @relation(fields: [instanceId], references: [id], onDelete: SetNull)
+  stepKey     String?
+  action      String
+  status      ApprovalStatus   @default(PENDING)
+  requestedBy String?
+  decidedBy   String?
+  reason      String?
+  payload     Json?
+  expiresAt   DateTime?
+  decidedAt   DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([status])
+}
+
+model JobDefinition {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  name        String
+  handler     String
+  maxAttempts Int      @default(3)
+  timeoutMs   Int      @default(30000)
+  executions  JobExecution[]
+  createdAt   DateTime @default(now())
+}
+
+model JobExecution {
+  id             String        @id @default(uuid())
+  definitionId   String?
+  definition     JobDefinition? @relation(fields: [definitionId], references: [id], onDelete: SetNull)
+  queue          String        @default("default")
+  jobType        String
+  status         JobStatus     @default(QUEUED)
+  payload        Json?
+  result         Json?
+  error          String?
+  attempt        Int           @default(0)
+  maxAttempts    Int           @default(3)
+  priority       Int           @default(0)
+  idempotencyKey String?       @unique
+  workerId       String?
+  leaseToken     String?
+  leasedUntil    DateTime?
+  heartbeatAt    DateTime?
+  runAfter       DateTime      @default(now())
+  startedAt      DateTime?
+  completedAt    DateTime?
+  failedAt       DateTime?
+  timeoutMs      Int           @default(30000)
+  workflowInstanceId String?
+  workflowInstance WorkflowInstance? @relation(fields: [workflowInstanceId], references: [id], onDelete: SetNull)
+  stepKey        String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([status, runAfter])
+  @@index([queue, status])
+  @@index([workerId, status])
+}
+
+model DeadLetterJob {
+  id             String   @id @default(uuid())
+  jobExecutionId String
+  queue          String
+  jobType        String
+  payload        Json?
+  error          String?
+  attempts       Int
+  failedAt       DateTime @default(now())
+  createdAt      DateTime @default(now())
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}

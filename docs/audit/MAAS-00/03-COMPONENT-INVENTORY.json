@@ -1,0 +1,39 @@
+{
+  "audit": "MAAS-00",
+  "date": "2026-12-16",
+  "mode": "read-only",
+  "sources": [
+    {"id": "carryos", "origin": "Downloads/CarryOS-main.zip", "sha256": "37eaa06db0fec231fcdc7c00d0f8061f26f13dbe5df4cfa0025167944ca3e488", "files": 1364, "license": "BLOCKED (no LICENSE file; ISC only in apps/web/package.json)"},
+    {"id": "shk-office", "origin": "Downloads/SHK-Office-Edition-main.zip", "sha256": "d8f5071250c555c06974e2126a1901fa7d0dc2be0d945ebb68866cad06683da4", "files": 1368, "license": "BLOCKED (ISC vs proprietary manifest contradiction)"},
+    {"id": "opengewerk", "origin": "github.com/OpenGewerk/opengewerk", "head": "b689780a71232586898993159b8b53c6d4435f28", "files": 2496, "license": "AGPL-3.0-only"},
+    {"id": "opengewerk-haustechnik", "origin": "github.com/OpenGewerk/opengewerk-haustechnik", "head": "665cbf2000d887f21c8b7739fbcc3ed0b3dee6d4", "files": 1924, "license": "AGPL-3.0-only"},
+    {"id": "opengewerk-api-spec", "origin": "github.com/OpenGewerk/opengewerk-api-spec", "head": "d61af91e183e07608cb63f4ce5d248820773d3bd", "files": 39, "license": "Apache-2.0"},
+    {"id": "opengewerk-website", "origin": "github.com/OpenGewerk/opengewerk-website", "head": "eff6968a442a24e0ca5269c4b93f264bf2021647", "files": 100, "license": "AGPL-3.0-only"},
+    {"id": "opengewerk-kanzlei", "origin": "github.com/OpenGewerk/opengewerk-kanzlei", "head": "2316273b0b05d6716f838e3740013d165b67bf31", "files": 18, "license": "AGPL-3.0-only (docs only)"},
+    {"id": "maas-scaffold", "origin": "~/maas-office-ai (existing, no git)", "files": 81, "license": "undeclared"}
+  ],
+  "components": [
+    {"id": "C01", "name": "ERP data model (Customer-Site-Asset-Job-Document-Booking)", "source": "opengewerk packages/domain+server schema", "class": "EXTRACT", "evidence": "152 unique Drizzle tables (144 prod), 191 migrations", "risk": "AGPL gate; rewrite required", "status": "IMPLEMENTED_UNVERIFIED"},
+    {"id": "C02", "name": "Document/invoice engine (immutable, number ranges, storno)", "source": "opengewerk documents/documentLines; SHK/CarryOS Invoice models", "class": "ADAPT", "evidence": "documents + dunning; SHK ShkInvoice; CarryOS CoreInvoice @@unique([tenantId,number])", "risk": "GoBD/tax acceptance open", "status": "IMPLEMENTED_UNVERIFIED"},
+    {"id": "C03", "name": "Journal / cash book", "source": "opengewerk journal*/cash-book", "class": "EXTRACT", "evidence": "journalEntries/journalLines/journalPeriods tables", "risk": "No idempotency keys in OG", "status": "IMPLEMENTED_UNVERIFIED"},
+    {"id": "C04", "name": "Kanzlei API contract (11 paths)", "source": "opengewerk-api-spec openapi/opengewerk-kanzlei-api.yaml", "class": "API_CONNECT", "evidence": "11 paths, 10 JSON schemas, conformance tests, Apache-2.0", "risk": "No server implementation exists anywhere", "status": "SPEC_VERIFIED"},
+    {"id": "C05", "name": "SHK backoffice UI + API routes (350 routes)", "source": "SHK apps/web app/api + dashboard pages", "class": "EXTRACT_IA_REPLACE_RUNTIME", "evidence": "350 route.ts; SHK pages angebote/auftraege/rechnungen/grosshandel/...", "risk": "Proprietary license contradiction; NextAuth/SaaS baggage", "status": "PARTIAL"},
+    {"id": "C06", "name": "Supplier/manufacturer/wholesaler APIs", "source": "SHK fields/UI only; CarryOS generic connector framework", "class": "API_CONNECT_BUILD_NEW", "evidence": "No real supplier API client found in 7 sources", "status": "EXTERNAL_BLOCKED (no provider specs/access)", "maas_scaffold": "Fixture adapters MOCK_ONLY"},
+    {"id": "C07", "name": "DATEV/XRechnung/ZUGFeRD", "source": "SHK api/datev/export; OG documents/zugferd.ts, e-invoice rules, SKR03/04", "class": "ADAPT", "evidence": "OG README: e-invoice practitioner test outstanding (#133)", "risk": "Tax acceptance gate P0", "status": "IMPLEMENTED_UNVERIFIED"},
+    {"id": "C08", "name": "Assets/maintenance/inspections (SHK trades)", "source": "haustechnik assets/assetLifecycle/meterReadings, pakete/*; OG state_inspections migration 0190", "class": "EXTRACT", "evidence": "HT 98 tables; inspections NOT in HT repo (BUILD_NEW part)", "risk": "AGPL gate", "status": "IMPLEMENTED_UNVERIFIED"},
+    {"id": "C09", "name": "Inventory + fleet", "source": "SHK ShkMaterial/StockMovement/WarehouseLocation/ShkVehicle", "class": "EXTRACT", "evidence": "Only real fleet model (ShkVehicle); OG stock vehicle-flag only", "risk": "Proprietary gate", "status": "IMPLEMENTED_UNVERIFIED"},
+    {"id": "C10", "name": "Field app offline (PWA or Expo)", "source": "OG PWA sync/client+Workbox; SHK Expo offlineQueueStore/offlineSyncEngine", "class": "ADAPT_ONE_ONLY", "evidence": "Parent grep: OG vite-plugin-pwa 5 files; SHK Expo screens+stores exist", "risk": "Conflict resolution incomplete in both; choose exactly one", "status": "PARTIAL"},
+    {"id": "C11", "name": "Voice telephony (local SIP/Asterisk/Whisper/Piper)", "source": "none (MAAS docs/voice blueprint only)", "class": "BUILD_NEW", "evidence": "Parent grep asterisk|piper|whisper: CarryOS 0, SHK 1, OG 0, HT 0 files", "status": "PLANNED", "note": "Cloud webhooks (Twilio/VAPI) are NOT a local stack"},
+    {"id": "C12", "name": "Agent runtime + tool governance", "source": "CarryOS agent-core/tool-fabric; SHK Mastra ~40 agents", "class": "EXTRACT_GOVERNANCE_DROP_RUNTIME", "evidence": "Capability tokens/credential broker (CarryOS); Mastra cloud-LLM hardwired (SHK)", "status": "PARTIAL", "maas_scaffold": "Contract+approval only, no executor"},
+    {"id": "C13", "name": "Auth/RBAC/device binding", "source": "OG better-auth+passkey+argon2 (51 files); CarryOS/SHK NextAuth beta", "class": "EXTRACT_REPLACE", "evidence": "Parent grep: OG better-auth 51, SHK/CarryOS next-auth only", "risk": "No public registration in MAAS; device enrollment BUILD_NEW", "status": "IMPLEMENTED_UNVERIFIED"},
+    {"id": "C14", "name": "Multi-tenant SaaS/Stripe/Vercel/Ads/Growth", "source": "CarryOS/SHK platform layers", "class": "DROP", "evidence": "tenant/license/feature-flag/billing schemas and deps", "status": "VERIFIED_FAIL for MAAS fit"},
+    {"id": "C15", "name": "Deep learning / forecasting", "source": "none; SHK MockEmbeddingProvider (hash) + cloud LLM configs", "class": "BUILD_NEW_OPTIONAL", "evidence": "tensorflow|pytorch|onnx grep = 0 source hits", "status": "PLANNED"},
+    {"id": "C16", "name": "Website opengewerk.de", "source": "opengewerk-website (Astro)", "class": "DROP", "evidence": "100 files, marketing static site", "status": "MOCK_ONLY relevance"},
+    {"id": "C17", "name": "Kanzlei concept (federation, tax advisor hub)", "source": "opengewerk-kanzlei docs/konzept (18 files, docs only)", "class": "ADAPT_CONCEPT", "evidence": "No code, no package.json", "status": "PLANNED"}
+  ],
+  "decision_gate": {
+    "A_opengewerk_as_core": "BLOCKED_LICENSE (AGPL strategy) + Elektro/PV focus, no voice/agents/queue",
+    "B_shk_as_core": "BLOCKED_LICENSE (proprietary contradiction) + SaaS baggage, highest rework risk",
+    "C_independent_core_extracts": "RECOMMENDED subject to owner approval: Apache-2.0 spec API_CONNECT, AGPL/SHK content only as rewrite reference, own runtime"
+  }
+}

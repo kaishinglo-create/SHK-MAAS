@@ -1,0 +1,54 @@
+[
+  {
+    "id": "MAAS-00",
+    "title": "Quellcodeaudit CarryOS+SHK",
+    "status": "VERIFIED_PASS",
+    "owner": "audit",
+    "notes": "Read-only audit completed; report created."
+  },
+  {
+    "id": "MAAS-01",
+    "title": "Isolierte Projektstruktur + Architekturartefakte",
+    "status": "VERIFIED_PASS",
+    "owner": "architect",
+    "notes": "Scaffold/docs/registries created and verified present."
+  },
+  {
+    "id": "MAAS-02",
+    "title": "DB + Geräteauth + Kern-Backoffice",
+    "status": "VERIFIED_PASS",
+    "owner": "backend",
+    "notes": "All mandatory gates G01-G15 PASS. G16 structured review PASS (same-agent limitation noted). B8 resolved."
+  },
+  {
+    "id": "MAAS-03",
+    "title": "Agentensystem + Workflow Engine + Telefonie",
+    "status": "IN_PROGRESS",
+    "owner": "ai",
+    "notes": "03.01/03.02 core+hardened. Engine/hardening integration PASS incl. crash recovery+RBAC+E2E. Dashboard UI added. G19 browser automation partial, G20 same-session review limitation."
+  },
+  {
+    "id": "MAAS-04",
+    "title": "Monteur-App + Offline-Sync + Disposition",
+    "status": "NOT_STARTED",
+    "owner": "mobile"
+  },
+  {
+    "id": "MAAS-05",
+    "title": "Integrations-Hub Großhandel/Hersteller + Knowledge",
+    "status": "NOT_STARTED",
+    "owner": "integrations"
+  },
+  {
+    "id": "MAAS-06",
+    "title": "Angebote/Rechnungen/DATEV/Einkauf/Lager",
+    "status": "NOT_STARTED",
+    "owner": "finance"
+  },
+  {
+    "id": "MAAS-07",
+    "title": "E2E-Automatisierung/Security/Self-Healing/Pilot",
+    "status": "NOT_STARTED",
+    "owner": "qa"
+  }
+]

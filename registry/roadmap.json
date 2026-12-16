@@ -1,0 +1,44 @@
+{
+  "project": "MAAS-Office-AI",
+  "updated": "2026-12-16",
+  "sprints": [
+    {
+      "id": "S1",
+      "name": "Audit/Architektur/Gerüst",
+      "status": "VERIFIED_PASS",
+      "notes": "Audit done; scaffold/docs created; awaiting no blockers for code start beyond approvals already given."
+    },
+    {
+      "id": "S2",
+      "name": "DB/Auth/Backoffice/Kernstammdaten",
+      "status": "VERIFIED_PASS",
+      "notes": "All mandatory gates PASS; G16 same-agent review limitation noted."
+    },
+    {
+      "id": "S3",
+      "name": "Agentensystem/KI/Workflow/Telefonie",
+      "status": "IN_PROGRESS",
+      "notes": "03.01/03.02 near-acceptance; G19/G20 partial."
+    },
+    {
+      "id": "S4",
+      "name": "Monteur-App/Offline/Disposition",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "S5",
+      "name": "Großhändler/Hersteller/Knowledge",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "S6",
+      "name": "Angebote/Rechnungen/DATEV/Einkauf/Lager",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "S7",
+      "name": "E2E/Sicherheit/Self-Healing/Pilot",
+      "status": "NOT_STARTED"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "maas-office-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MAAS Office AI - local-first SHK operating system (single company)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run -ws --if-present build",
+    "typecheck": "npm run -ws --if-present typecheck",
+    "lint": "node scripts/lint.mjs",
+    "test": "npm run -ws --if-present test",
+    "test:unit": "npm run -ws --if-present test:unit",
+    "test:integration": "npm run -ws --if-present test:integration",
+    "test:db": "npm run -ws --if-present test:db",
+    "db:generate": "npm run -w @maas/db generate",
+    "db:migrate": "npm run -w @maas/db migrate:dev",
+    "db:seed": "npm run -w @maas/db seed",
+    "dev:api": "npm run -w @maas/api dev",
+    "dev:web": "npm run -w @maas/web dev"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

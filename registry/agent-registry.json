@@ -1,0 +1,94 @@
+{
+  "updated": "2026-12-16",
+  "policy": {
+    "localOnlyModels": true,
+    "humanApprovalRequiredForSideEffects": true,
+    "killSwitch": true
+  },
+  "agents": [
+    {
+      "id": "GF-ASSIST",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "OPS-COORD",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "OFFICE-ASSIST",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "PHONE-ASSIST",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "CUSTOMER-SVC",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "ORDER-AGENT",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "DISPATCH-AGENT",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "QUOTE-AGENT",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "CALC-AGENT",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "PURCHASE-AGENT",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "SUPPLIER-AGENT",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "OEM-AGENT",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "STOCK-AGENT",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "TECH-ASSIST",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "MAINT-AGENT",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "INVOICE-AGENT",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "ACCOUNT-ASSIST",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "DOC-AGENT",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "QA-AGENT",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "SEC-AGENT",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "HEAL-AGENT",
+      "status": "NOT_STARTED"
+    }
+  ]
+}

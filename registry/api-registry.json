@@ -1,0 +1,32 @@
+{
+  "updated": "2026-12-16",
+  "status": "PLAN_ONLY",
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/health/live",
+      "status": "NOT_STARTED"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/device/enroll",
+      "status": "NOT_STARTED"
+    },
+    {
+      "method": "POST",
+      "path": "/mobile/sync",
+      "status": "NOT_STARTED"
+    },
+    {
+      "method": "POST",
+      "path": "/voice/events/transcript",
+      "status": "NOT_STARTED"
+    },
+    {
+      "method": "POST",
+      "path": "/approvals/:id/approve",
+      "status": "NOT_STARTED"
+    }
+  ],
+  "note": "See docs/API-INVENTORY.md for full planned inventory."
+}

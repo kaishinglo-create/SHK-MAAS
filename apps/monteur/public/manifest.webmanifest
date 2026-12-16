@@ -1,0 +1,10 @@
+{
+  "name": "MAAS Monteur",
+  "short_name": "MAAS Monteur",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0a5",
+  "lang": "de",
+  "icons": []
+}

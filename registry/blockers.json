@@ -1,0 +1,42 @@
+[
+  {
+    "id": "B1",
+    "status": "RESOLVED",
+    "text": "CarryOS-main.zip nachgereicht und geprüft."
+  },
+  {
+    "id": "B2",
+    "status": "OWNER_APPROVAL_REQUIRED",
+    "text": "Lizenz ISC/proprietary widersprüchlich; User hat Referenz/Adaption freigegeben, formale Klärung empfohlen."
+  },
+  {
+    "id": "B3",
+    "status": "BLOCKED",
+    "text": "Keine echten Großhändler-API-Spezifikationen/Zugänge."
+  },
+  {
+    "id": "B4",
+    "status": "BLOCKED",
+    "text": "Keine echten Hersteller-API-Spezifikationen/Zugänge."
+  },
+  {
+    "id": "B5",
+    "status": "NOT_STARTED",
+    "text": "Hardware/Modell-Benchmark fehlt."
+  },
+  {
+    "id": "B6",
+    "status": "BLOCKED",
+    "text": "GoBD/DATEV/XRechnung/ZUGFeRD Fachprüfung fehlt."
+  },
+  {
+    "id": "B7",
+    "status": "BLOCKED",
+    "text": "Telefonie/SIP-Produktivumgebung unklar."
+  },
+  {
+    "id": "B8",
+    "status": "RESOLVED",
+    "text": "Resolved in B8-R2: node_modules moved aside (reversible backup /tmp/opencode/maas-b8r2/node_modules.bak-20261216-210215), npm install completed with lockfile (176 pkgs), prisma generate completed (real client v6.19.3), TS code fixes applied, typecheck/build/tests executed with evidence."
+  }
+]
