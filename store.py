@@ -4,6 +4,7 @@ import json
 import sqlite3
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from domain import SPECS, TRANSITIONS
+import betriebsfunktionen as betrieb
 
 def dbopen(path):
     db=sqlite3.connect(path,timeout=15)
@@ -107,6 +108,7 @@ def validate(db,kind,raw,normalized=False):
     if kind=="appointments" and data.get("end") and data["end"]<=data["start"]: raise ValueError("Ende muss nach Beginn liegen.")
     if kind=="maintenance" and (data.get("interval") or 0)>120: raise ValueError("Intervall höchstens 120 Monate.")
     if kind=="maintenance" and (not data.get("interval") or not data.get("due")): raise ValueError("Intervall und Fälligkeit erforderlich.")
+    betrieb.validate(kind,data,db)
     return data
 
 def insert(db,kind,data,status=None):
@@ -129,7 +131,13 @@ def edit(path,kind,rid,raw,version):
         if r["version"]!=version: raise ValueError("Eintrag wurde zwischenzeitlich geändert. Bitte neu laden.")
         if r["status"] not in ("Entwurf","Aktiv","Geplant","Neu","Offen","Eingereicht") or kind in ("orders",) and r["status"]!="Entwurf":
             raise ValueError("Dieser Status erlaubt keine Bearbeitung.")
+        if kind=="closures": raise ValueError("Monatsabschluss bitte neu anlegen.")
         new=validate(db,kind,raw)
+        if kind=="rooms":
+            for row in db.execute("SELECT data FROM records WHERE kind='bath'"):
+                fixture=json.loads(row[0])
+                if fixture.get("room")==rid and (float(fixture["x"])+float(fixture["length"])>float(new["length"]) or float(fixture["y"])+float(fixture["width"])>float(new["width"])):
+                    raise ValueError("Vorhandene Badobjekte liegen außerhalb der neuen Raummaße.")
         if kind=="items" and new.get("stock")!=r["data"].get("stock"): raise ValueError("Bestand nur über Lagerbewegungen ändern.")
         r["data"]=new; update(db,r); audit(db,"Bearbeitet",kind,rid)
 def transition(path,kind,rid,target):
@@ -234,11 +242,13 @@ def import_rows(path,kind,rows,commit=False):
     with dbopen(path) as db:
         db.execute("BEGIN IMMEDIATE")
         valid=[validate(db,kind,row) for row in rows]
-        existing={json.loads(r[0]).get("name","").casefold() for r in db.execute("SELECT data FROM records WHERE kind=?",(kind,))}
+        def identity(row):
+            return ("sku",row["sku"].casefold()) if kind=="items" and row.get("sku") else ("name",row["name"].casefold())
+        existing={identity(json.loads(r[0])) for r in db.execute("SELECT data FROM records WHERE kind=?",(kind,))}
         if commit and type(commit)!=bool: raise ValueError("Ungültige Bestätigung.")
         fresh=[]; skipped=0
         for row in valid:
-            key=row["name"].casefold()
+            key=identity(row)
             if key in existing: skipped+=1; continue
             existing.add(key);fresh.append(row)
         if commit:

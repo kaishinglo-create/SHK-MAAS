@@ -12,6 +12,9 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs, quote
 import store
 import ki_core
+import fachrechner
+import betriebsfunktionen as betrieb
+import dokumente
 from domain import SPECS, TRANSITIONS
 
 ROOT=Path(__file__).resolve().parent
@@ -20,7 +23,7 @@ def state(db,ki):
     rows=store.list_all(db)
     for r in rows:
         if "lines" in r["data"]: r["totals"]=store.totals(r["data"])
-    return dict(records=rows,specs=SPECS,transitions=TRANSITIONS,**store.extras(db),ki=ki_core.snapshot(ki),settings=store.read_settings(db))
+    return dict(records=rows,specs=SPECS,transitions=TRANSITIONS,**store.extras(db),ki=ki_core.snapshot(ki),settings=store.read_settings(db), calculators=fachrechner.CATALOG, alerts=betrieb.insights(rows))
 
 def safe_cell(v):
     s=str(v if v is not None else "")
@@ -46,9 +49,29 @@ def run(db,ki,port):
             p=urlparse(self.path); path=p.path
             if path=="/":
                 return self.send(200,(ROOT/"index.html").read_text().replace("__TOKEN__",token).encode(),"text/html; charset=utf-8")
-            if path in ("/app.js","/style.css"):
+            if path in ("/app.js","/fach-ui.js","/style.css"):
                 return self.send(200,(ROOT/path[1:]).read_bytes(),("text/javascript" if path.endswith(".js") else "text/css")+"; charset=utf-8")
             if path=="/api/state": return self.json(200,state(db,ki))
+            if path in ("/api/document","/api/ubl-draft","/api/costing"):
+                try:
+                    q=parse_qs(p.query); rid=int(q.get("id",["0"])[0])
+                    kind=q.get("kind",["invoices"])[0]
+                    if path=="/api/costing":
+                        with store.dbopen(db) as conn: store.get(conn,"projects",rid)
+                        rows=store.list_all(db)
+                        for row in rows:
+                            if "lines" in row["data"]: row["totals"]=store.totals(row["data"])
+                        return self.json(200,betrieb.costing(rows,rid))
+                    if kind not in ("offers","confirmations","invoices"): raise ValueError("Belegart ungültig.")
+                    with store.dbopen(db) as conn:
+                        record=store.get(conn,kind,rid)
+                        cid=record["data"].get("customer")
+                        customer=store.get(conn,"customers",cid)["data"] if cid else {}
+                    settings=store.read_settings(db)
+                    if path=="/api/document":
+                        return self.send(200,dokumente.pdf(record,settings,customer),"application/pdf",kind+"-"+str(rid)+".pdf")
+                    return self.send(200,dokumente.ubl_draft(record,settings,customer),"application/xml","UBL-ENTWURF-"+str(rid)+".xml")
+                except (ValueError,TypeError,KeyError): return self.json(400,{"error":"Beleg oder Stammdaten prüfen."})
             if path=="/api/export":
                 kind=parse_qs(p.query).get("kind",[""])[0]
                 if kind not in SPECS: return self.json(400,{"error":"Unbekannter Bereich."})
