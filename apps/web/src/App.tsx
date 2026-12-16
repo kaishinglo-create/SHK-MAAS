@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { NavLink, Route, Routes, Navigate } from 'react-router-dom';
 import { Workspace } from './pages/Workspace';
 import { Automation } from './pages/Automation';
-import { Login, AiTools, ReadView, Dashboard, Administration } from './pages/Tools';
+import { Login, AiTools, ReadView, Dashboard, Administration, Phone, Integrations } from './pages/Tools';
 const nav=[
   ['/','Geschäftsführung'],['/betrieb','Betriebsdaten'],['/erp','ERP und Vorgänge'],
-  ['/telefon','Telefonprotokolle'],['/ki','KI-Assistent'],['/automation','Automation'],
+  ['/telefon','Telefonprotokolle'],['/partner','Großhandel & Hersteller'],['/ki','KI-Assistent'],['/automation','Automation'],
   ['/benutzer','Benutzer'],['/geraete','Geräte'],['/audit','Audit-Protokoll']
 ] as const;
 export function App() {
@@ -17,7 +17,8 @@ export function App() {
   </aside><main className="main"><Routes>
     <Route path="/" element={<Dashboard/>}/><Route path="/betrieb" element={<Workspace section="native"/>}/>
     <Route path="/erp" element={<Workspace section="erp"/>}/><Route path="/ki" element={<AiTools/>}/>
-    <Route path="/automation" element={<Automation/>}/><Route path="/telefon" element={<ReadView title="Telefonprotokolle" path="/voice/calls"/>}/>
+    <Route path="/automation" element={<Automation/>}/><Route path="/telefon" element={<Phone/>}/>
+    <Route path="/partner" element={<Integrations/>}/>
     <Route path="/benutzer" element={<Administration type="users"/>}/><Route path="/geraete" element={<Administration type="devices"/>}/>
     <Route path="/audit" element={<ReadView title="Audit-Protokoll" path="/audit-logs"/>}/><Route path="*" element={<Navigate to="/" replace/>}/>
   </Routes></main></div>;

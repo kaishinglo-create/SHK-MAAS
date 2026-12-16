@@ -56,3 +56,29 @@ export function Administration({type}:{type:'users'|'devices'}) {
       {type==='devices'&&r.status==='ACTIVE'&&<button onClick={()=>void revoke(r.id)}>Widerrufen</button>}</div>)}
   </Page>;
 }
+export function Phone() {
+  const [from,setFrom]=useState(''),[to,setTo]=useState(''),[summary,setSummary]=useState(''),[urgency,setUrgency]=useState('NORMAL');
+  const [error,setError]=useState(''),[refresh,setRefresh]=useState(0),[calls,setCalls]=useState<any[]>([]);
+  useEffect(()=>{api('/voice/calls').then(r=>setCalls(r.items)).catch(e=>setError(e.message));},[refresh]);
+  async function save(e:React.FormEvent){e.preventDefault();try{await api('/voice/manual',{fromNumber:from,toNumber:to,summary,urgency});setSummary('');setFrom('');setRefresh(n=>n+1);setError('');}catch(e){setError((e as Error).message);}}
+  return <Page title="Telefonprotokolle" subtitle="Manuelle Erfassung ohne Aufzeichnung">
+    <details className="card"><summary>Anruf protokollieren</summary><form className="form" onSubmit={save}>
+      <label>Rufnummer Anrufer<input required minLength={3} value={from} onChange={e=>setFrom(e.target.value)}/></label>
+      <label>Eigene Rufnummer<input required minLength={3} value={to} onChange={e=>setTo(e.target.value)}/></label>
+      <label>Dringlichkeit<select value={urgency} onChange={e=>setUrgency(e.target.value)}>{['NORMAL','HIGH','EMERGENCY'].map(v=><option key={v}>{v}</option>)}</select></label>
+      <label>Zusammenfassung<textarea required value={summary} onChange={e=>setSummary(e.target.value)}/></label><button>Speichern</button>
+    </form></details>
+    {error&&<p className="error">{error}</p>}
+    {calls.map(c=><div className="card" key={c.id}><strong>{c.fromNumber}</strong> · {new Date(c.startedAt).toLocaleString('de-DE')}<p>{c.summary?.summary||'Keine Zusammenfassung'}</p></div>)}
+  </Page>;
+}
+export function Integrations() {
+  const [query,setQuery]=useState(''),[result,setResult]=useState<any>(),[error,setError]=useState('');
+  async function lookup(type:'supplier'|'manufacturer') {try{setError('');const r=await api('/integrations/'+type+'/'+(type==='supplier'?'search?q=':'lookup?serial=')+encodeURIComponent(query));setResult(r);}catch(e){setError((e as Error).message);}}
+  return <Page title="Großhandel & Hersteller" subtitle="Lokale Testadapter">
+    <div className="card form"><label>Artikelbegriff oder Seriennummer<input value={query} onChange={e=>setQuery(e.target.value)}/></label>
+      <div><button disabled={!query} onClick={()=>void lookup('supplier')}>Artikel suchen</button><button disabled={!query} onClick={()=>void lookup('manufacturer')}>Anlage suchen</button></div>
+      {error&&<p className="error">{error}</p>}{result&&<pre>{JSON.stringify(result,null,2)}</pre>}
+    </div>
+  </Page>;
+}

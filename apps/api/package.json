@@ -21,7 +21,8 @@
     "@maas/voice": "0.1.0",
     "fastify": "^5.2.1",
     "zod": "^3.24.0",
-    "@fastify/cors": "^10.0.1"
+    "@fastify/cors": "^10.0.1",
+    "@maas/integrations": "0.1.0"
   },
   "devDependencies": {
     "typescript": "^5.8.3",

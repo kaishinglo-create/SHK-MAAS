@@ -41,6 +41,10 @@ test('ERP lifecycle, permissions, inventory and AI quota on isolated PostgreSQL'
     const move=await act('stock',stock.id,'move',stock.version,{delta:-2,reason:'Verbrauch'});
     assert.equal(move.json().record.data.quantity,1);
     assert.equal((await act('stock',stock.id,'move',stock.version,{delta:-2,reason:'Verbrauch'})).statusCode,409);
+    const lookup=await call('GET','/integrations/supplier/search?q=Pumpe');
+    assert.equal(lookup.statusCode,200);assert.equal(lookup.json().mode,'fixture');
+    const phone=await call('POST','/voice/manual',{fromNumber:'+4912345',toNumber:'+4967890',summary:'Testanruf'});
+    assert.equal(phone.statusCode,200,phone.body);
     const ai=await call('POST','/ai/draft',{module:'offer',prompt:'Test',provider:'fixture'});
     assert.equal(ai.statusCode,200,ai.body);assert.equal(ai.json().requiresHumanReview,true);
   } finally {await app.close();await prisma.$disconnect();}

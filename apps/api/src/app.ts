@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { prisma } from '@maas/db';
 import { customerCreateSchema, propertyCreateSchema, assetCreateSchema, serviceCaseCreateSchema, workOrderCreateSchema, appointmentCreateSchema, materialCreateSchema, hasPermission, type Permission, type Role } from '@maas/shared';
 import { signSession, verifySession } from '@maas/security';
+import { FixtureSupplierAdapter, FixtureManufacturerAdapter } from '@maas/integrations';
 import { callEventSchema } from '@maas/voice';
 import { enqueueJob, claimNextJob, heartbeatJob, markJobRunning, completeJob, failJob, reclaimExpiredLeases, cancelJob, setKillSwitch, getKillSwitch, sweepTimedOutJobs } from './engine/job-engine.js';
 import { startWorkflowInstance, getWorkflowInstance, decideApproval, cancelWorkflowInstance } from './engine/workflow-engine.js';
@@ -212,6 +213,23 @@ export async function buildApp() {
     return created;
   });
 
+  app.get('/integrations/supplier/search',{preHandler:[requirePerm('materials:read')]},async req=>{
+    const {q}=z.object({q:z.string().min(1).max(100)}).parse(req.query);
+    return {mode:'fixture',items:await new FixtureSupplierAdapter().searchProducts(q)};
+  });
+  app.get('/integrations/manufacturer/lookup',{preHandler:[requirePerm('materials:read')]},async req=>{
+    const {serial}=z.object({serial:z.string().min(1).max(100)}).parse(req.query);
+    return {mode:'fixture',item:await new FixtureManufacturerAdapter().lookupBySerial(serial)};
+  });
+  app.post('/voice/manual',{preHandler:[requirePerm('voice:manage')]},async (req:AuthedRequest)=>{
+    const body=z.object({fromNumber:z.string().min(3).max(60),toNumber:z.string().min(3).max(60),summary:z.string().min(1).max(12000),customerId:z.string().uuid().optional(),urgency:z.enum(['NORMAL','HIGH','EMERGENCY']).default('NORMAL')}).parse(req.body);
+    return prisma.$transaction(async tx=>{
+      const call=await tx.callRecord.create({data:{fromNumber:body.fromNumber,toNumber:body.toNumber,customerId:body.customerId,endedAt:new Date(),recordingEnabled:false}});
+      const summary=await tx.callSummary.create({data:{callRecordId:call.id,summary:body.summary,urgency:body.urgency}});
+      await tx.auditLog.create({data:{action:'voice.manual.created',entity:'call_record',entityId:call.id,actorId:req.user!.sub}});
+      return {call,summary};
+    });
+  });
   app.get('/voice/calls', { preHandler: [requirePerm('voice:read' as Permission)] }, async () => ({ items: await prisma.callRecord.findMany({ include: { summary: true, customer: true, serviceCase: true }, orderBy: { createdAt: 'desc' } }) }));
   app.post('/voice/events/call-started', { preHandler: [requirePerm('voice:manage' as Permission)] }, async (req: AuthedRequest) => {
     const body = callEventSchema.parse(req.body);
