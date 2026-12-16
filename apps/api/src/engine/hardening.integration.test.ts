@@ -27,7 +27,7 @@ test('MAAS-03 hardening: concurrent claims, crash recovery, RBAC endpoints', { t
 
     process.env.DATABASE_URL = `postgresql://postgres@127.0.0.1:${port}/maas_test?schema=public`;
     process.env.MAAS_JWT_SECRET = 'test-secret-test-secret-test-secret-123';
-    process.env.MAAS_DEVICE_ENROLL_SECRET = 'enroll-secret-test';
+    process.env.MAAS_DEVICE_ENROLL_SECRET = 'enroll-secret-test-0123456789012345';
     process.env.MAAS_ALLOW_PUBLIC_REGISTRATION = 'false';
     process.env.MAAS_CALL_RECORDING_DEFAULT = 'false';
 

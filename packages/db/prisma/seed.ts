@@ -9,6 +9,9 @@ function hashPassword(password: string): string {
 }
 
 async function main() {
+  if (process.env.MAAS_ALLOW_DEMO_SEED !== 'true' || process.env.NODE_ENV === 'production') {
+    throw new Error('Demo seed disabled. Set MAAS_ALLOW_DEMO_SEED=true only for an isolated test database.');
+  }
   const roles = [
     { name: 'GESCHAEFTSFUEHRUNG', description: 'Geschäftsführung' },
     { name: 'BUERO', description: 'Büro/Dispo Assistenz' },
@@ -69,3 +72,4 @@ async function main() {
 }
 
 main().catch((e) => { console.error(e); process.exit(1); }).finally(async () => { await prisma.$disconnect(); });
+

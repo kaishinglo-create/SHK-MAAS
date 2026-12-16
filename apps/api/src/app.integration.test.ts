@@ -24,7 +24,7 @@ test('API + PostgreSQL integration (temp DB)', { timeout: 180000 }, async () => 
     run(`${bin}/psql -h 127.0.0.1 -p ${port} -U postgres -d maas_test -v ON_ERROR_STOP=1 -f ${mig}`);
     process.env.DATABASE_URL = `postgresql://postgres@127.0.0.1:${port}/maas_test?schema=public`;
     process.env.MAAS_JWT_SECRET = 'test-secret-test-secret-test-secret-123';
-    process.env.MAAS_DEVICE_ENROLL_SECRET = 'enroll-secret-test';
+    process.env.MAAS_DEVICE_ENROLL_SECRET = 'enroll-secret-test-0123456789012345';
     process.env.MAAS_ALLOW_PUBLIC_REGISTRATION = 'false';
     process.env.MAAS_CALL_RECORDING_DEFAULT = 'false';
 
@@ -44,7 +44,7 @@ test('API + PostgreSQL integration (temp DB)', { timeout: 180000 }, async () => 
     assert.equal(reg.statusCode, 404);
 
     // enroll device
-    const enroll = await app.inject({ method:'POST', url:'/auth/device/enroll', payload:{ enrollSecret:'enroll-secret-test', name:'PC1', deviceType:'desktop', fingerprint:'fp-12345678' } });
+    const enroll = await app.inject({ method:'POST', url:'/auth/device/enroll', payload:{ enrollSecret:'enroll-secret-test-0123456789012345', name:'PC1', deviceType:'desktop', fingerprint:'fp-12345678' } });
     assert.equal(enroll.statusCode, 200);
 
     // login blocked for unknown device
