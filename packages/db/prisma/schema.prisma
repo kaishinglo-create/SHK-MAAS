@@ -104,6 +104,7 @@ model Customer {
   city        String?
   country     String?      @default("DE")
   notes       String?
+  businessRecords BusinessRecord[]
   properties  Property[]
   serviceCases ServiceCase[]
   callRecords CallRecord[]
@@ -158,6 +159,7 @@ model Asset {
   serialNumber   String?
   installationYear Int?
   notes          String?
+  businessRecords BusinessRecord[]
   serviceCases   ServiceCase[]
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
@@ -190,6 +192,7 @@ model WorkOrder {
   assignedUser   User?           @relation("AssignedWorkOrders", fields: [assignedUserId], references: [id])
   status         WorkOrderStatus @default(PLANNED)
   summary        String?
+  businessRecords BusinessRecord[]
   appointments   Appointment[]
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
@@ -472,4 +475,30 @@ model SystemSetting {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
+}
+
+// Local business drafts. Approval never sends a document or initiates payment.
+model BusinessRecord {
+  id         String   @id @default(uuid())
+  kind       String
+  status     String   @default("DRAFT")
+  payload    Json
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  assetId    String?
+  asset      Asset? @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  workOrderId String?
+  workOrder  WorkOrder? @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+  projectId  String?
+  project    BusinessRecord? @relation("BusinessProject", fields: [projectId], references: [id], onDelete: Restrict)
+  children   BusinessRecord[] @relation("BusinessProject")
+  revision   Int      @default(1)
+  createdBy  String
+  approvedBy String?
+  approvedAt DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  @@index([kind, status])
+  @@index([projectId])
+  @@index([customerId])
 }
