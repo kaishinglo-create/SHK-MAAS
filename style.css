@@ -32,3 +32,6 @@ progress{width:100%;height:17px;accent-color:#176d75}
 .calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid #d5e0e6;border-radius:10px;overflow:hidden;background:white}
 .day,.day-name{border:1px solid #e0e8ed;padding:7px;min-width:0}.day-name{background:#e2edf1}.day{min-height:85px}.day>button{display:block;width:100%;margin-top:4px;padding:3px;font-size:12px;overflow-wrap:anywhere}.day.blank{background:#f4f7f8}
 @media(max-width:600px){.day,.day-name{padding:3px}.day{min-height:55px}.day>button{font-size:10px}}
+canvas{border:1px solid #718a81;background:white;touch-action:none;display:block}
+svg{max-width:100%;height:auto;display:block;margin:1rem 0}
+canvas{max-width:100%}
