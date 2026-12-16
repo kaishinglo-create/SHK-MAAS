@@ -13,3 +13,8 @@ node_modules.bak*
 *.tsbuildinfo
 .env.local
 .mece/
+__pycache__/
+*.pyc
+*.sqlite3*
+data/
+backups/
