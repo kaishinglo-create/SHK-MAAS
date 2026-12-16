@@ -1,6 +1,7 @@
 import { NavLink, Route, Routes } from 'react-router-dom';
 import { Page } from './components/Page';
 import { Automation } from './pages/Automation';
+import { ShkPro } from './pages/ShkPro';
 
 const nav = [
   ['/', 'Geschäftsführung'],
@@ -11,6 +12,7 @@ const nav = [
   ['/termine', 'Terminplanung'],
   ['/disposition', 'Monteur-Disposition'],
   ['/automation', 'Automation'],
+  ['/shk-fachzentrum', 'SHK-Fachzentrum'],
   ['/material', 'Materialverwaltung'],
   ['/grosshandel-hersteller', 'Großhändler & Hersteller'],
   ['/telefon', 'KI-Telefonassistent'],
@@ -60,6 +62,7 @@ export function App() {
         <Route path="/auftraege" element={simple('Auftragsverwaltung','Servicefälle und Arbeitsaufträge',['Servicefälle','Arbeitsaufträge','Status'])()} />
         <Route path="/termine" element={simple('Terminplanung','Einsatzplanung und Kalender',['Kalender','Terminstatus','Rückfragen'])()} />
         <Route path="/disposition" element={simple('Monteur-Disposition','Vorschläge und Zuweisungen (Freigabe nötig)',['Techniker','Touren','Einsatzvorschläge'])()} />
+        <Route path="/shk-fachzentrum" element={<ShkPro/>} />
         <Route path="/automation" element={<Automation/>} />
         <Route path="/material" element={simple('Materialverwaltung','Materialstamm und Bestand (Grundstruktur)',['Materialstamm','Lagerbestand','Bedarf'])()} />
         <Route path="/grosshandel-hersteller" element={simple('Großhändler & Hersteller','Adapter-Verträge/Fixtures, keine Live-Bestellung',['Großhändler-Adapter','Hersteller-Adapter','Preis/Verfügbarkeit (Fixture)'])()} />

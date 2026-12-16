@@ -2,13 +2,15 @@ import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import { z } from 'zod';
 import { prisma } from '@maas/db';
-import { customerCreateSchema, propertyCreateSchema, assetCreateSchema, serviceCaseCreateSchema, workOrderCreateSchema, appointmentCreateSchema, materialCreateSchema, hasPermission, type Permission, type Role } from '@maas/shared';
+import { customerCreateSchema, propertyCreateSchema, assetCreateSchema, serviceCaseCreateSchema, workOrderCreateSchema, appointmentCreateSchema, materialCreateSchema, hasPermission, calculators, calculateShk, businessCatalog, businessKinds, businessAlerts, validateBusiness, type Permission, type Role } from '@maas/shared';
 import { signSession, verifySession } from '@maas/security';
 import { callEventSchema } from '@maas/voice';
 import { enqueueJob, claimNextJob, heartbeatJob, markJobRunning, completeJob, failJob, reclaimExpiredLeases, cancelJob, setKillSwitch, getKillSwitch, sweepTimedOutJobs } from './engine/job-engine.js';
 import { startWorkflowInstance, getWorkflowInstance, decideApproval, cancelWorkflowInstance } from './engine/workflow-engine.js';
 import { runServiceCaseWorkflow, finalizeApprovedServiceCaseWorkflow, ensureServiceCaseWorkflow } from './engine/service-case-workflow.js';
 import { createHash, randomBytes, pbkdf2Sync } from 'node:crypto';
+import { extractHints, localExtract } from './shk-extraction.js';
+import { createUbl, ublInput } from './shk-ubl.js';
 
 type AuthedRequest = FastifyRequest & { user?: { sub: string; role: Role; deviceId: string; email: string } };
 
@@ -102,6 +104,157 @@ export async function buildApp() {
       if (!req.user || !hasPermission(req.user.role, permission)) return reply.code(403).send({ error: 'FORBIDDEN' });
     };
   }
+
+  // SHK tools and local business records. These routes have no external side effects.
+  const allowedKinds: Record<Role, string[]> = {
+    ADMIN: businessKinds, GESCHAEFTSFUEHRUNG: businessKinds,
+    BUERO: businessKinds.filter(k=>!['INVOICE','EXPENSE'].includes(k)),
+    DISPOSITION: ['PROJECT','DAILY_LOG','MATERIAL_REPORT','VEHICLE','TRIP','MONITOR_READING','CALL_INTAKE','MAINTENANCE','TIME_ENTRY','ABSENCE'],
+    MONTEUR: ['DAILY_LOG','MATERIAL_REPORT','TRIP','MONITOR_READING','TIME_ENTRY','ABSENCE'],
+    BUCHHALTUNG: ['PROJECT','QUOTE','INVOICE','EXPENSE','TIME_ENTRY','ABSENCE','TRIP','VEHICLE','DOCUMENT']
+  };
+  function canKind(user: AuthedRequest['user'], kind: string) {
+    return !!user && (allowedKinds[user.role]?.includes(kind) ?? false);
+  }
+  function parseRecord(kind: string, value: unknown) {
+    try { return validateBusiness(kind, value); }
+    catch (e) { throw Object.assign(new Error(e instanceof Error ? e.message : 'Ungültige Eingabe'), {statusCode:400}); }
+  }
+  function selfOnly(user: AuthedRequest['user'], kind: string, payload: Record<string,string|number>) {
+    return user?.role==='MONTEUR' && ['TIME_ENTRY','ABSENCE'].includes(kind) && payload.employee!==user.sub;
+  }
+  app.get('/shk/catalog', {preHandler:[requirePerm('business:read')]}, async (req:AuthedRequest) => ({
+    calculators: calculators.map(({id,label,fields,unit,note})=>({id,label,fields,unit,note})),
+    kinds: Object.fromEntries(Object.entries(businessCatalog).filter(([k])=>canKind(req.user,k)))
+  }));
+  app.post('/shk/calculate', {preHandler:[requirePerm('business:read')]}, async (req) => {
+    const body=z.object({id:z.string(),values:z.record(z.unknown())}).parse(req.body);
+    try { return calculateShk(body.id,body.values); }
+    catch(e){throw Object.assign(new Error(e instanceof Error?e.message:'Rechenfehler'),{statusCode:400});}
+  });
+  app.get('/shk/projects/:id/costs', {preHandler:[requirePerm('business:read')]}, async (req:AuthedRequest,reply)=>{
+    if(!canKind(req.user,'PROJECT')||!canKind(req.user,'EXPENSE'))return reply.code(403).send({error:'FORBIDDEN'});
+    const id=z.string().uuid().parse((req.params as {id:string}).id);
+    const project=await prisma.businessRecord.findUnique({where:{id}});
+    if(!project||project.kind!=='PROJECT')return reply.code(404).send({error:'NOT_FOUND'});
+    const expenses=await prisma.businessRecord.findMany({where:{projectId:id,kind:'EXPENSE',status:'APPROVED'}});
+    const netCents=expenses.reduce((sum,r)=>{const p=r.payload as Record<string,number>;return sum+Number(p.grossCents)-Number(p.taxCents);},0);
+    const budgetCents=Number((project.payload as Record<string,number>).budgetCents??0);
+    return {netCents,budgetCents,remainingCents:budgetCents-netCents,expenseCount:expenses.length};
+  });
+  app.get('/shk/records/:id/reminder', {preHandler:[requirePerm('invoices:approve')]}, async (req:AuthedRequest,reply)=>{
+    const id=z.string().uuid().parse((req.params as {id:string}).id);
+    const record=await prisma.businessRecord.findUnique({where:{id}});
+    if(!record||record.kind!=='INVOICE'||record.status!=='APPROVED')return reply.code(409).send({error:'OPEN_INVOICE_REQUIRED'});
+    const p=record.payload as Record<string,string|number>;
+    if(String(p.dueDate)>=new Date().toISOString().slice(0,10))return reply.code(409).send({error:'NOT_OVERDUE'});
+    return {text:'Zahlungserinnerung zum Rechnungsentwurf '+id+'\nLeistung: '+p.title+'\nFällig am: '+p.dueDate+'\nBitte prüfen Sie den offenen Betrag von '+(Number(p.grossCents)/100).toFixed(2)+' EUR.\nBitte vor Versand prüfen und Rechnungsnummer ergänzen.'};
+  });
+  app.get('/shk/alerts', {preHandler:[requirePerm('business:read')]}, async (req:AuthedRequest)=>{
+    const kinds=['INVOICE','VEHICLE','MAINTENANCE','MONITOR_READING'].filter(k=>canKind(req.user,k)&&req.user?.role!=='MONTEUR');
+    const records=await prisma.businessRecord.findMany({where:{kind:{in:kinds},status:'APPROVED'}});
+    return {items:businessAlerts(records.map(r=>({...r,payload:r.payload as Record<string,string|number>})),new Date().toISOString().slice(0,10))};
+  });
+  app.get('/shk/mobile/orders', {preHandler:[requirePerm('workorders:read')]}, async (req:AuthedRequest) => ({
+    items: await prisma.workOrder.findMany({where:{assignedUserId:req.user!.sub,status:{in:['PLANNED','IN_PROGRESS']}},include:{serviceCase:{include:{customer:true,property:true,asset:true}},appointments:true},orderBy:{createdAt:'desc'},take:200})
+  }));
+  app.post('/shk/extract', {bodyLimit:4500000,preHandler:[requirePerm('business:write')]}, async (req,reply) => {
+    if(process.env.MAAS_LOCAL_OCR_ENABLED!=='true')return reply.code(503).send({error:'LOCAL_OCR_DISABLED'});
+    const body=z.object({format:z.enum(['image','pdf']),base64:z.string().min(8).max(4200000).regex(/^[A-Za-z0-9+/]+={0,2}$/)}).parse(req.body);
+    const bytes=Buffer.from(body.base64,'base64');
+    const pdf=bytes.subarray(0,5).toString()==='%PDF-';
+    const png=bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+    const jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+    if(bytes.length>3000000 || (body.format==='pdf'?!pdf:!(png||jpg)))return reply.code(400).send({error:'INVALID_FILE'});
+    try { return extractHints(await localExtract(bytes,body.format)); }
+    catch { return reply.code(503).send({error:'LOCAL_OCR_UNAVAILABLE'}); }
+  });
+  app.post('/shk/assistant', {preHandler:[requirePerm('business:read')]}, async (req:AuthedRequest) => {
+    const {question}=z.object({question:z.string().min(1).max(1000)}).parse(req.body);
+    const q=question.toLowerCase();
+    if(/gasgeruch|gasleck|kohlenmonoxid|co alarm/.test(q))return {answer:'Gefahrenbereich verlassen, keine Schalter betätigen und von einem sicheren Ort den örtlichen Notdienst oder 112 verständigen.'};
+    const matches=calculators.filter(c=>q.split(/\s+/).some(w=>w.length>=4&&c.label.toLowerCase().includes(w))).slice(0,5);
+    if(matches.length)return {answer:'Passende Fachrechner: '+matches.map(c=>c.label).join(', ')+'. Ergebnisse sind Überschläge; Normnachweise separat prüfen.',calculatorIds:matches.map(c=>c.id)};
+    if(/telefon|anruf|rückruf/.test(q))return {answer:'Telefonnotiz mit Rückrufnummer, Anliegen und Dringlichkeit im Betriebsbereich anlegen. Live-Telefonie benötigt einen separat eingerichteten Anbieter.'};
+    if(/fehlercode|typenschild|foto/.test(q))return {answer:'Hersteller, Modell, Seriennummer und Fehlercode vom Typenschild erfassen. Den Code anhand der Herstellerunterlagen prüfen. Eine automatische Bilderkennung ist noch nicht angebunden.'};
+    return {answer:'Ich kann lokale Fachrechner finden und die Bedienung erklären. Frage etwa nach Heizlast, Rohr, Wärmepumpe, Schall oder Telefonnotizen.'};
+  });
+  app.get('/shk/records', {preHandler:[requirePerm('business:read')]}, async (req:AuthedRequest) => {
+    const query=z.object({kind:z.string().optional()}).parse(req.query);
+    const kinds=businessKinds.filter(k=>canKind(req.user,k)&&(!query.kind||query.kind===k));
+    const items=await prisma.businessRecord.findMany({where:{kind:{in:kinds}},orderBy:{createdAt:'desc'},take:500});
+    return {items:items.filter(r=>!selfOnly(req.user,r.kind,r.payload as Record<string,string|number>) && (req.user?.role!=='MONTEUR'||['TIME_ENTRY','ABSENCE'].includes(r.kind)||r.createdBy===req.user.sub))};
+  });
+  const recordInput=z.object({
+    kind:z.string(), payload:z.record(z.unknown()), customerId:z.string().uuid().optional(),
+    assetId:z.string().uuid().optional(), projectId:z.string().uuid().optional(), workOrderId:z.string().uuid().optional()
+  });
+  app.post('/shk/records', {preHandler:[requirePerm('business:write')]}, async (req:AuthedRequest,reply) => {
+    const body=recordInput.parse(req.body);
+    if(!canKind(req.user,body.kind))return reply.code(403).send({error:'FORBIDDEN'});
+    const payload=parseRecord(body.kind,body.payload);
+    if(selfOnly(req.user,body.kind,payload))return reply.code(403).send({error:'FORBIDDEN'});
+    return prisma.$transaction(async tx=>{
+      if(body.workOrderId){
+        const order=await tx.workOrder.findUnique({where:{id:body.workOrderId},include:{serviceCase:true}});
+        if(!order||(req.user?.role==='MONTEUR'&&order.assignedUserId!==req.user.sub)||(body.customerId&&order.serviceCase.customerId!==body.customerId))throw Object.assign(new Error('Auftrag nicht verfügbar'),{statusCode:400});
+      } else if(req.user?.role==='MONTEUR'&&!['TIME_ENTRY','ABSENCE'].includes(body.kind))return reply.code(403).send({error:'ORDER_REQUIRED'});
+      if(body.assetId){
+        const asset=await tx.asset.findUnique({where:{id:body.assetId},include:{property:true}});
+        if(!asset||(body.customerId&&asset.property.customerId!==body.customerId))throw Object.assign(new Error('Anlage passt nicht zum Kunden'),{statusCode:400});
+      }
+      if(body.customerId && !await tx.customer.findUnique({where:{id:body.customerId}}))throw Object.assign(new Error('Kunde nicht gefunden'),{statusCode:400});
+      if(body.projectId){
+        const project=await tx.businessRecord.findUnique({where:{id:body.projectId}});
+        if(!project||project.kind!=='PROJECT'||!canKind(req.user,'PROJECT')||(body.customerId&&project.customerId&&body.customerId!==project.customerId))throw Object.assign(new Error('Projekt nicht verfügbar'),{statusCode:400});
+      }
+      const record=await tx.businessRecord.create({data:{kind:body.kind,payload,customerId:body.customerId,assetId:body.assetId,projectId:body.projectId,workOrderId:body.workOrderId,createdBy:req.user!.sub}});
+      await tx.auditLog.create({data:{action:'shk.record.created',entity:'business_record',entityId:record.id,actorId:req.user!.sub,meta:{kind:body.kind}}});
+      return record;
+    });
+  });
+  app.patch('/shk/records/:id', {preHandler:[requirePerm('business:write')]}, async (req:AuthedRequest,reply) => {
+    const id=z.string().uuid().parse((req.params as {id:string}).id);
+    const body=z.object({revision:z.number().int().positive(),payload:z.record(z.unknown())}).parse(req.body);
+    return prisma.$transaction(async tx=>{
+      const current=await tx.businessRecord.findUnique({where:{id}});
+      if(!current)return reply.code(404).send({error:'NOT_FOUND'});
+      if((req.user?.role==='MONTEUR'&&current.createdBy!==req.user.sub)||!canKind(req.user,current.kind)||selfOnly(req.user,current.kind,current.payload as Record<string,string|number>))return reply.code(403).send({error:'FORBIDDEN'});
+      const payload=parseRecord(current.kind,body.payload);
+      if(selfOnly(req.user,current.kind,payload))return reply.code(403).send({error:'FORBIDDEN'});
+      const updated=await tx.businessRecord.updateMany({where:{id,revision:body.revision,status:'DRAFT'},data:{payload,revision:{increment:1}}});
+      if(!updated.count)return reply.code(409).send({error:'REVISION_OR_STATUS_CONFLICT'});
+      await tx.auditLog.create({data:{action:'shk.record.updated',entity:'business_record',entityId:id,actorId:req.user!.sub}});
+      return tx.businessRecord.findUniqueOrThrow({where:{id}});
+    });
+  });
+  // Unvalidated UBL draft for local validation before any external use.
+  app.post('/shk/records/:id/ubl-draft', {preHandler:[requirePerm('invoices:approve')]}, async (req:AuthedRequest,reply)=>{
+    const id=z.string().uuid().parse((req.params as {id:string}).id);
+    const input=ublInput.parse(req.body);
+    const record=await prisma.businessRecord.findUnique({where:{id}});
+    if(!record||record.kind!=='INVOICE'||!['APPROVED','PAID'].includes(record.status))return reply.code(409).send({error:'APPROVED_INVOICE_REQUIRED'});
+    const xml=createUbl(id,(record.approvedAt??record.createdAt).toISOString().slice(0,10),record.payload as Record<string,string|number>,input);
+    await audit('shk.ubl.draft_exported','business_record',id,req.user!.sub);
+    return reply.type('application/xml; charset=utf-8').send(xml);
+  });
+  app.post('/shk/records/:id/transition', {preHandler:[requirePerm('business:approve')]}, async (req:AuthedRequest,reply) => {
+    const id=z.string().uuid().parse((req.params as {id:string}).id);
+    const body=z.object({revision:z.number().int().positive(),action:z.enum(['APPROVE','PAY','CANCEL'])}).parse(req.body);
+    return prisma.$transaction(async tx=>{
+      const record=await tx.businessRecord.findUnique({where:{id}});
+      if(!record)return reply.code(404).send({error:'NOT_FOUND'});
+      if(!canKind(req.user,record.kind))return reply.code(403).send({error:'FORBIDDEN'});
+      if(['INVOICE','QUOTE','EXPENSE'].includes(record.kind)&&!hasPermission(req.user!.role,'invoices:approve'))return reply.code(403).send({error:'FORBIDDEN'});
+      if(body.action==='PAY'&&(record.kind!=='INVOICE'||record.status!=='APPROVED'))return reply.code(409).send({error:'INVALID_TRANSITION'});
+      if(body.action!=='PAY'&&record.status!=='DRAFT')return reply.code(409).send({error:'INVALID_TRANSITION'});
+      const status=body.action==='APPROVE'?'APPROVED':body.action==='PAY'?'PAID':'CANCELLED';
+      const changed=await tx.businessRecord.updateMany({where:{id,revision:body.revision,status:record.status},data:{status,revision:{increment:1},...(body.action==='APPROVE'?{approvedBy:req.user!.sub,approvedAt:new Date()}:{})}});
+      if(!changed.count)return reply.code(409).send({error:'REVISION_OR_STATUS_CONFLICT'});
+      await tx.auditLog.create({data:{action:'shk.record.'+status.toLowerCase(),entity:'business_record',entityId:id,actorId:req.user!.sub}});
+      return tx.businessRecord.findUniqueOrThrow({where:{id}});
+    });
+  });
 
   app.get('/me', { preHandler: [requireAuth] }, async (req: AuthedRequest) => ({ user: req.user }));
 
