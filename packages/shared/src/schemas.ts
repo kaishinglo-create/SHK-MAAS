@@ -56,6 +56,26 @@ export const workOrderCreateSchema = z.object({
   summary: z.string().optional()
 });
 
+export const workOrderPatchSchema = z.object({
+  assignedUserId: uuidSchema.nullable().optional(),
+  status: z.enum(['PLANNED','IN_PROGRESS','DONE','CANCELLED']).optional(),
+  summary: z.string().nullable().optional(),
+  expectedUpdatedAt: z.string().datetime(),
+});
+
+export const workOrderReportDraftSchema = z.object({
+  workDone: z.string().trim().min(1),
+  startedAt: z.string().datetime().nullable().optional(),
+  endedAt: z.string().datetime().nullable().optional(),
+  durationMinutes: z.number().int().min(0).max(24*60).nullable().optional(),
+  openIssues: z.string().trim().max(5000).nullable().optional(),
+  expectedUpdatedAt: z.string().datetime().optional(), // required when report exists
+});
+
+export const workOrderReportSubmitSchema = workOrderReportDraftSchema.extend({
+  // on submit, workDone is required (already) and times must be valid; expectedUpdatedAt protects against lost updates
+});
+
 export const appointmentCreateSchema = z.object({
   workOrderId: uuidSchema,
   startAt: z.string().datetime(),
