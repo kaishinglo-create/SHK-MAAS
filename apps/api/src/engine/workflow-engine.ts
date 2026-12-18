@@ -154,7 +154,10 @@ export async function decideApproval(approvalId: string, decision: 'APPROVED'|'R
     const approval = await tx.approvalRequest.findUniqueOrThrow({ where: { id: approvalId } });
     if (approval.status !== 'PENDING') throw new Error(`APPROVAL_NOT_PENDING:${approval.status}`);
     const now = new Date();
-    const updated = await tx.approvalRequest.update({ where: { id: approvalId }, data: { status: decision, decidedBy: actorId, decidedAt: now, reason } });
+    // Atomic guard: only one concurrent decider can transition a PENDING approval.
+    const claimed = await tx.approvalRequest.updateMany({ where: { id: approvalId, status: 'PENDING' }, data: { status: decision, decidedBy: actorId, decidedAt: now, reason } });
+    if (claimed.count !== 1) throw new Error('APPROVAL_NOT_PENDING:CONCURRENT');
+    const updated = await tx.approvalRequest.findUniqueOrThrow({ where: { id: approvalId } });
     if (approval.instanceId) {
       const inst = await tx.workflowInstance.findUniqueOrThrow({ where: { id: approval.instanceId } });
       if (decision === 'APPROVED') {

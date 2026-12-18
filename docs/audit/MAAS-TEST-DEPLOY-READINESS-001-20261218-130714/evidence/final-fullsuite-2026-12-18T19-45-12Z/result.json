@@ -1,0 +1,87 @@
+{
+  "status": "PASS",
+  "startedAt": "2026-12-18T19:45:12.852Z",
+  "finishedAt": "2026-12-18T19:50:44.558Z",
+  "runDir": "/tmp/opencode/maas-e2e-run-2026-12-18T19-45-12-850Z-88463",
+  "config": {
+    "host": "127.0.0.1",
+    "pgPort": 55433,
+    "apiPort": 13101,
+    "webPort": 14173,
+    "monteurPort": 14175,
+    "baseApi": "http://127.0.0.1:13101",
+    "baseWeb": "http://127.0.0.1:14173",
+    "baseMonteur": "http://127.0.0.1:14175",
+    "corsOrigin": "http://127.0.0.1:14173,http://127.0.0.1:14175"
+  },
+  "pids": {
+    "postgres": {
+      "port": 55433,
+      "dataDir": "/tmp/maas-e2e-EXMsaW/data",
+      "logFile": "/tmp/maas-e2e-EXMsaW/logs/pg.log"
+    },
+    "api": {
+      "pid": 88554,
+      "cmd": "node",
+      "args": [
+        "--import",
+        "tsx",
+        "apps/api/src/index.ts"
+      ],
+      "logFile": "/tmp/maas-e2e-EXMsaW/logs/api.log"
+    },
+    "web": {
+      "pid": 88555,
+      "cmd": "npm",
+      "args": [
+        "run",
+        "-w",
+        "@maas/web",
+        "dev",
+        "--",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "14173",
+        "--strictPort"
+      ],
+      "logFile": "/tmp/maas-e2e-EXMsaW/logs/web.log"
+    },
+    "monteur": {
+      "pid": 88557,
+      "cmd": "npm",
+      "args": [
+        "run",
+        "-w",
+        "@maas/monteur",
+        "dev",
+        "--",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "14175",
+        "--strictPort"
+      ],
+      "logFile": "/tmp/maas-e2e-EXMsaW/logs/monteur.log"
+    },
+    "playwright": {
+      "pid": 88637,
+      "args": [
+        "playwright",
+        "test",
+        "--config=playwright.config.ts",
+        "--reporter=line"
+      ]
+    }
+  },
+  "exitCode": 0,
+  "signal": null,
+  "error": null,
+  "tests": {
+    "rawSummary": []
+  },
+  "artifacts": {
+    "logPath": "/tmp/opencode/maas-e2e-run-2026-12-18T19-45-12-850Z-88463/run.log",
+    "resultPath": "/tmp/opencode/maas-e2e-run-2026-12-18T19-45-12-850Z-88463/result.json"
+  }
+}

@@ -67,17 +67,32 @@ model Role {
 }
 
 model User {
-  id           String     @id @default(uuid())
-  email        String     @unique
-  displayName  String
-  passwordHash String
-  status       UserStatus @default(ACTIVE)
-  roleId       String
-  role         Role       @relation(fields: [roleId], references: [id])
-  workOrders   WorkOrder[] @relation("AssignedWorkOrders")
-  auditLogs    AuditLog[] @relation("AuditActor")
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  id                        String                    @id @default(uuid())
+  email                     String                    @unique
+  displayName               String
+  passwordHash              String
+  status                    UserStatus                @default(ACTIVE)
+  roleId                    String
+  role                      Role                      @relation(fields: [roleId], references: [id])
+  workOrders                WorkOrder[]               @relation("AssignedWorkOrders")
+  submittedReports          WorkOrderReport[]         @relation("SubmittedWorkOrderReports")
+  reviewedReports           WorkOrderReport[]         @relation("ReviewedWorkOrderReports")
+  submittedReportRevisions  WorkOrderReportRevision[] @relation("SubmittedWorkOrderReportRevisions")
+  reviewedReportRevisions   WorkOrderReportRevision[] @relation("ReviewedWorkOrderReportRevisions")
+  quotesCreated             Quote[]                   @relation("QuoteCreatedBy")
+  quoteVersionsCreated      QuoteVersion[]            @relation("QuoteVersionCreatedBy")
+  quoteVersionsApproved     QuoteVersion[]            @relation("QuoteVersionApprovedBy")
+  quoteVersionDecisions     QuoteVersion[]            @relation("QuoteVersionDecisionBy")
+  invoiceDraftsCreated      InvoiceDraft[]            @relation("InvoiceDraftCreatedBy")
+  paymentRecordsCreated     PaymentRecord[]           @relation("PaymentRecordCreatedBy")
+  paymentAllocationsCreated PaymentAllocation[]       @relation("PaymentAllocationCreatedBy")
+  materialReservationsCreated MaterialReservation[]    @relation("MaterialReservationCreatedBy")
+  materialMovementsCreated    MaterialMovement[]       @relation("MaterialMovementCreatedBy")
+  purchaseOrdersCreated       PurchaseOrder[]          @relation("PurchaseOrderCreatedBy")
+  goodsReceiptsCreated        GoodsReceipt[]           @relation("GoodsReceiptCreatedBy")
+  auditLogs                 AuditLog[]                @relation("AuditActor")
+  createdAt                 DateTime                  @default(now())
+  updatedAt                 DateTime                  @updatedAt
 }
 
 model Device {
@@ -107,6 +122,9 @@ model Customer {
   properties  Property[]
   serviceCases ServiceCase[]
   callRecords CallRecord[]
+  quotes      Quote[]
+  invoiceDrafts InvoiceDraft[]
+  paymentRecords PaymentRecord[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 }
@@ -123,6 +141,8 @@ model Property {
   accessNotes String?
   assets     Asset[]
   serviceCases ServiceCase[]
+  quotes     Quote[]
+  invoiceDrafts InvoiceDraft[]
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 }
@@ -144,6 +164,7 @@ model Supplier {
   phone     String?
   website   String?
   materials Material[]
+  purchaseOrders PurchaseOrder[]
   createdAt DateTime @default(now())
 }
 
@@ -178,6 +199,8 @@ model ServiceCase {
   status      ServiceCaseStatus   @default(OPEN)
   workOrders  WorkOrder[]
   callRecords CallRecord[]
+  quotes      Quote[]
+  invoiceDrafts InvoiceDraft[]
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
 }
@@ -191,8 +214,78 @@ model WorkOrder {
   status         WorkOrderStatus @default(PLANNED)
   summary        String?
   appointments   Appointment[]
+  report         WorkOrderReport?
+  reportRevisions WorkOrderReportRevision[]
+  transferredFromQuoteVersion QuoteVersion? @relation("QuoteVersionTransferredWorkOrder")
+  invoiceDrafts InvoiceDraft[]
+  materialReservations MaterialReservation[]
+  materialMovements    MaterialMovement[]
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
+}
+
+enum WorkOrderReportStatus {
+  DRAFT
+  SUBMITTED
+}
+
+enum WorkOrderReportReviewStatus {
+  NONE
+  PENDING_OFFICE_REVIEW
+  CORRECTION_REQUESTED
+  INTERNALLY_REVIEWED
+}
+
+model WorkOrderReport {
+  id                String                @id @default(uuid())
+  workOrderId       String                @unique
+  workOrder         WorkOrder             @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  status            WorkOrderReportStatus @default(DRAFT)
+  workDone          String
+  startedAt         DateTime?
+  endedAt           DateTime?
+  durationMinutes   Int?
+  openIssues        String?
+  submittedAt       DateTime?
+  submittedByUserId String?
+  submittedBy       User?                 @relation("SubmittedWorkOrderReports", fields: [submittedByUserId], references: [id])
+  reviewStatus      WorkOrderReportReviewStatus @default(NONE)
+  reviewReason      String?
+  reviewedAt        DateTime?
+  reviewedByUserId  String?
+  reviewedBy        User?                 @relation("ReviewedWorkOrderReports", fields: [reviewedByUserId], references: [id])
+  currentRevisionNo Int                   @default(1)
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  revisions         WorkOrderReportRevision[]
+}
+
+model WorkOrderReportRevision {
+  id                String                @id @default(uuid())
+  workOrderId       String
+  workOrder         WorkOrder             @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  reportId          String
+  report            WorkOrderReport       @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  revisionNo        Int
+  status            WorkOrderReportStatus
+  workDone          String
+  startedAt         DateTime?
+  endedAt           DateTime?
+  durationMinutes   Int?
+  openIssues        String?
+  submittedAt       DateTime?
+  submittedByUserId String?
+  submittedBy       User?                 @relation("SubmittedWorkOrderReportRevisions", fields: [submittedByUserId], references: [id])
+  reviewStatus      WorkOrderReportReviewStatus @default(NONE)
+  reviewReason      String?
+  reviewedAt        DateTime?
+  reviewedByUserId  String?
+  reviewedBy        User?                 @relation("ReviewedWorkOrderReportRevisions", fields: [reviewedByUserId], references: [id])
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  @@unique([reportId, revisionNo])
+  @@index([workOrderId, revisionNo])
 }
 
 model Appointment {
@@ -218,8 +311,150 @@ model Material {
   manufacturer      Manufacturer? @relation(fields: [manufacturerId], references: [id])
   purchasePriceCents Int?
   salePriceCents    Int?
+  quoteLines        QuoteLine[]
+  stock             MaterialStock?
+  movements         MaterialMovement[]
+  reservations      MaterialReservation[]
+  purchaseOrderLines PurchaseOrderLine[]
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
+}
+
+enum MaterialMovementType {
+  ACCESS
+  CONSUMPTION
+  RETURN
+}
+
+enum MaterialReservationStatus {
+  ACTIVE
+  RELEASED
+  FULFILLED
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+model MaterialStock {
+  materialId      String   @id
+  material        Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  physicalQtyMilli Int     @default(0) // quantity * 1000 (3 decimals)
+  reservedQtyMilli Int     @default(0) // active reservations only
+  updatedAt       DateTime @updatedAt
+}
+
+model MaterialReservation {
+  id             String                    @id @default(uuid())
+  materialId     String
+  material       Material                  @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  workOrderId    String
+  workOrder      WorkOrder                 @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+  quantityMilli  Int
+  remainingMilli Int
+  unit           String
+  status         MaterialReservationStatus @default(ACTIVE)
+  createdById    String?
+  createdBy      User?                     @relation("MaterialReservationCreatedBy", fields: [createdById], references: [id])
+  releasedAt     DateTime?
+  fulfilledAt    DateTime?
+  idempotencyKey String?                   @unique
+  movements      MaterialMovement[]
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
+
+  @@index([materialId, status])
+  @@index([workOrderId, status])
+}
+
+model MaterialMovement {
+  id                 String               @id @default(uuid())
+  materialId         String
+  material           Material             @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  type               MaterialMovementType
+  quantityMilli      Int
+  unit               String
+  unitCostCents      Int?
+  totalCostCents     Int?
+  workOrderId        String?
+  workOrder          WorkOrder?           @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+  reservationId      String?
+  reservation        MaterialReservation? @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  sourceMovementId   String?
+  sourceMovement     MaterialMovement?    @relation("MovementSource", fields: [sourceMovementId], references: [id], onDelete: Restrict)
+  returns            MaterialMovement[]   @relation("MovementSource")
+  goodsReceiptLineId String?              @unique
+  goodsReceiptLine   GoodsReceiptLine?    @relation(fields: [goodsReceiptLineId], references: [id], onDelete: Restrict)
+  note               String?
+  createdById        String?
+  createdBy          User?                @relation("MaterialMovementCreatedBy", fields: [createdById], references: [id])
+  idempotencyKey     String?              @unique
+  createdAt          DateTime             @default(now())
+
+  @@index([materialId, createdAt])
+  @@index([workOrderId, createdAt])
+}
+
+model PurchaseOrder {
+  id             String              @id @default(uuid())
+  supplierId     String
+  supplier       Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  status         PurchaseOrderStatus @default(DRAFT)
+  notes          String?
+  createdById    String?
+  createdBy      User?               @relation("PurchaseOrderCreatedBy", fields: [createdById], references: [id])
+  idempotencyKey String?             @unique
+  lines          PurchaseOrderLine[]
+  receipts       GoodsReceipt[]
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+}
+
+model PurchaseOrderLine {
+  id              String        @id @default(uuid())
+  purchaseOrderId String
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  materialId      String
+  material        Material      @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  quantityMilli   Int
+  receivedQtyMilli Int          @default(0)
+  unit            String
+  unitCostCents   Int
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  receiptLines    GoodsReceiptLine[]
+
+  @@index([purchaseOrderId])
+}
+
+model GoodsReceipt {
+  id             String             @id @default(uuid())
+  purchaseOrderId String
+  purchaseOrder  PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  receivedAt     DateTime           @default(now())
+  note           String?
+  createdById    String?
+  createdBy      User?              @relation("GoodsReceiptCreatedBy", fields: [createdById], references: [id])
+  idempotencyKey String?            @unique
+  lines          GoodsReceiptLine[]
+  createdAt      DateTime           @default(now())
+}
+
+model GoodsReceiptLine {
+  id                  String        @id @default(uuid())
+  goodsReceiptId      String
+  goodsReceipt        GoodsReceipt  @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
+  purchaseOrderLineId String
+  purchaseOrderLine   PurchaseOrderLine @relation(fields: [purchaseOrderLineId], references: [id], onDelete: Restrict)
+  quantityMilli       Int
+  unitCostCents       Int
+  movement            MaterialMovement?
+  createdAt           DateTime      @default(now())
+
+  @@index([goodsReceiptId])
 }
 
 model CallRecord {
@@ -332,28 +567,31 @@ model WorkflowVersion {
 }
 
 model WorkflowInstance {
-  id           String            @id @default(uuid())
-  definitionId String
-  definition   WorkflowDefinition @relation(fields: [definitionId], references: [id])
-  versionId    String
-  version      WorkflowVersion   @relation(fields: [versionId], references: [id])
-  status       WorkflowStatus    @default(READY)
-  businessKey  String?
-  input        Json?
-  output       Json?
-  context      Json?
-  currentStep  String?
-  startedAt    DateTime?
-  completedAt  DateTime?
-  cancelledAt  DateTime?
-  failedReason String?
-  steps        WorkflowStep[]
-  events       WorkflowEvent[]
-  jobs         JobExecution[]
-  approvals    ApprovalRequest[]
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  id             String            @id @default(uuid())
+  definitionId   String
+  definition     WorkflowDefinition @relation(fields: [definitionId], references: [id])
+  versionId      String
+  version        WorkflowVersion   @relation(fields: [versionId], references: [id])
+  status         WorkflowStatus    @default(READY)
+  businessKey    String?
+  idempotencyKey String?
+  inputHash      String?
+  input          Json?
+  output         Json?
+  context        Json?
+  currentStep    String?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  cancelledAt    DateTime?
+  failedReason   String?
+  steps          WorkflowStep[]
+  events         WorkflowEvent[]
+  jobs           JobExecution[]
+  approvals      ApprovalRequest[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
 
+  @@unique([definitionId, idempotencyKey])
   @@index([status])
   @@index([businessKey])
 }
@@ -468,8 +706,263 @@ model DeadLetterJob {
   createdAt      DateTime @default(now())
 }
 
+
+enum QuoteStatus {
+  DRAFT
+}
+
+enum QuoteVersionStatus {
+  INTERNALLY_APPROVED
+  ACCEPTED_DOCUMENTED
+  REJECTED_DOCUMENTED
+}
+
+enum QuoteLineType {
+  LABOR
+  MATERIAL
+  FREETEXT
+}
+
+model Quote {
+  id            String      @id @default(uuid())
+  customerId    String
+  customer      Customer    @relation(fields: [customerId], references: [id])
+  propertyId    String?
+  property      Property?   @relation(fields: [propertyId], references: [id])
+  serviceCaseId String?
+  serviceCase   ServiceCase? @relation(fields: [serviceCaseId], references: [id])
+  status        QuoteStatus @default(DRAFT)
+  currency      String      @default("EUR")
+  title         String?
+  notes         String?
+  netTotalCents   Int       @default(0)
+  taxTotalCents   Int       @default(0)
+  grossTotalCents Int       @default(0)
+  taxBreakdown  Json?
+  createdById   String?
+  createdBy     User?       @relation("QuoteCreatedBy", fields: [createdById], references: [id])
+  idempotencyKey String?    @unique
+  currentVersionNo Int      @default(0)
+  lines         QuoteLine[]
+  versions      QuoteVersion[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([customerId, createdAt])
+}
+
+model QuoteLine {
+  id             String        @id @default(uuid())
+  quoteId        String
+  quote          Quote         @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  sortOrder      Int           @default(0)
+  type           QuoteLineType
+  description    String
+  quantity       Decimal       @db.Decimal(12,3)
+  unit           String
+  unitPriceCents Int
+  taxRatePercent Decimal       @db.Decimal(5,2)
+  materialId     String?
+  material       Material?     @relation(fields: [materialId], references: [id])
+  lineNetCents   Int
+  lineTaxCents   Int
+  lineGrossCents Int
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([quoteId, sortOrder])
+}
+
+model QuoteVersion {
+  id              String             @id @default(uuid())
+  quoteId         String
+  quote           Quote              @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  versionNo       Int
+  status          QuoteVersionStatus
+  currency        String             @default("EUR")
+  title           String?
+  notes           String?
+  customerId      String
+  propertyId      String?
+  serviceCaseId   String?
+  netTotalCents   Int
+  taxTotalCents   Int
+  grossTotalCents Int
+  taxBreakdown    Json?
+  snapshotHash    String
+  createdById     String?
+  createdBy       User?              @relation("QuoteVersionCreatedBy", fields: [createdById], references: [id])
+  approvedById    String?
+  approvedBy      User?              @relation("QuoteVersionApprovedBy", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  decisionById    String?
+  decisionBy      User?              @relation("QuoteVersionDecisionBy", fields: [decisionById], references: [id])
+  decisionAt      DateTime?
+  decisionDate    DateTime?
+  decisionReference String?
+  decisionNote    String?
+  transferredWorkOrderId String?     @unique
+  transferredWorkOrder WorkOrder?     @relation("QuoteVersionTransferredWorkOrder", fields: [transferredWorkOrderId], references: [id])
+  transferredAt   DateTime?
+  transferredById String?
+  lines           QuoteVersionLine[]
+  invoiceDrafts   InvoiceDraft[]
+  createdAt       DateTime           @default(now())
+
+  @@unique([quoteId, versionNo])
+  @@index([quoteId, createdAt])
+}
+
+model QuoteVersionLine {
+  id             String       @id @default(uuid())
+  quoteVersionId String
+  quoteVersion   QuoteVersion @relation(fields: [quoteVersionId], references: [id], onDelete: Cascade)
+  sortOrder      Int
+  type           QuoteLineType
+  description    String
+  quantity       Decimal      @db.Decimal(12,3)
+  unit           String
+  unitPriceCents Int
+  taxRatePercent Decimal      @db.Decimal(5,2)
+  materialId     String?
+  lineNetCents   Int
+  lineTaxCents   Int
+  lineGrossCents Int
+
+  @@index([quoteVersionId, sortOrder])
+}
 model SystemSetting {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
 }
+
+enum InvoiceDraftStatus {
+  DRAFT
+  INTERNALLY_APPROVED
+}
+
+enum InvoiceLineSourceType {
+  MANUAL
+  WORK_ORDER
+  REPORT_REVISION
+  QUOTE_VERSION
+}
+
+enum PaymentRecordStatus {
+  RECORDED
+}
+
+enum PaymentRecordKind {
+  ORIGINAL
+  REVERSAL
+}
+
+enum PaymentAllocationType {
+  ALLOCATION
+  CORRECTION
+}
+
+model InvoiceDraft {
+  id              String             @id @default(uuid())
+  customerId      String
+  customer        Customer           @relation(fields: [customerId], references: [id])
+  propertyId      String?
+  property        Property?          @relation(fields: [propertyId], references: [id])
+  serviceCaseId   String?
+  serviceCase     ServiceCase?       @relation(fields: [serviceCaseId], references: [id])
+  workOrderId     String?
+  workOrder       WorkOrder?         @relation(fields: [workOrderId], references: [id])
+  quoteVersionId  String?
+  quoteVersion    QuoteVersion?      @relation(fields: [quoteVersionId], references: [id])
+  sourceReportRevisionId String?
+  status          InvoiceDraftStatus @default(DRAFT)
+  currency        String             @default("EUR")
+  title           String?
+  notes           String?
+  netTotalCents   Int                @default(0)
+  taxTotalCents   Int                @default(0)
+  grossTotalCents Int                @default(0)
+  taxBreakdown    Json?
+  issueBlockedReason String?         @default("Ausgabe gesperrt: erforderliche fachliche/rechtliche Pflichtangaben und Freigabe nicht belegt.")
+  issuedAt        DateTime?
+  createdById     String?
+  createdBy       User?              @relation("InvoiceDraftCreatedBy", fields: [createdById], references: [id])
+  idempotencyKey  String?            @unique
+  lines           InvoiceDraftLine[]
+  allocations     PaymentAllocation[]
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([customerId, createdAt])
+}
+
+model InvoiceDraftLine {
+  id             String                @id @default(uuid())
+  invoiceDraftId String
+  invoiceDraft   InvoiceDraft          @relation(fields: [invoiceDraftId], references: [id], onDelete: Cascade)
+  sortOrder      Int                   @default(0)
+  sourceType     InvoiceLineSourceType @default(MANUAL)
+  sourceId       String?
+  sourceReference String?
+  description    String
+  quantity       Decimal               @db.Decimal(12,3)
+  unit           String
+  unitPriceCents Int
+  taxRatePercent Decimal               @db.Decimal(5,2)
+  lineNetCents   Int
+  lineTaxCents   Int
+  lineGrossCents Int
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@index([invoiceDraftId, sortOrder])
+}
+
+model PaymentRecord {
+  id                     String              @id @default(uuid())
+  customerId             String
+  customer               Customer            @relation(fields: [customerId], references: [id])
+  amountCents            Int
+  currency               String              @default("EUR")
+  receivedAt             DateTime
+  method                 String?
+  reference              String?
+  note                   String?
+  status                 PaymentRecordStatus @default(RECORDED)
+  kind                   PaymentRecordKind   @default(ORIGINAL)
+  correctionReason       String?
+  correctsPaymentRecordId String?            @unique
+  correctsPaymentRecord  PaymentRecord?      @relation("PaymentRecordReversal", fields: [correctsPaymentRecordId], references: [id], onDelete: Restrict)
+  reversalRecord         PaymentRecord?      @relation("PaymentRecordReversal")
+  createdById            String?
+  createdBy              User?               @relation("PaymentRecordCreatedBy", fields: [createdById], references: [id])
+  idempotencyKey         String?             @unique
+  allocations            PaymentAllocation[]
+  createdAt              DateTime            @default(now())
+
+  @@index([customerId, receivedAt])
+  @@index([correctsPaymentRecordId])
+}
+
+model PaymentAllocation {
+  id                   String                @id @default(uuid())
+  paymentRecordId      String
+  paymentRecord        PaymentRecord         @relation(fields: [paymentRecordId], references: [id], onDelete: Cascade)
+  invoiceDraftId       String?
+  invoiceDraft         InvoiceDraft?         @relation(fields: [invoiceDraftId], references: [id], onDelete: Restrict)
+  type                 PaymentAllocationType
+  amountCents          Int
+  note                 String?
+  correctsAllocationId String?
+  correctsAllocation   PaymentAllocation?    @relation("AllocationCorrection", fields: [correctsAllocationId], references: [id], onDelete: Restrict)
+  corrections          PaymentAllocation[]   @relation("AllocationCorrection")
+  createdById          String?
+  createdBy            User?                 @relation("PaymentAllocationCreatedBy", fields: [createdById], references: [id])
+  createdAt            DateTime              @default(now())
+
+  @@index([paymentRecordId, createdAt])
+  @@index([invoiceDraftId, createdAt])
+  @@index([correctsAllocationId])
+}
+

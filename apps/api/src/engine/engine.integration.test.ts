@@ -19,10 +19,15 @@ test('MAAS-03 engine integration (jobs+workflow)', { timeout: 240000 }, async ()
     run(`${bin}/initdb -D ${data} --auth=trust --username=postgres`);
     run(`${bin}/pg_ctl -D ${data} -o "-p ${port} -h 127.0.0.1 -k ${dir}" -w -l ${log} start`);
     run(`${bin}/createdb -h 127.0.0.1 -p ${port} -U postgres maas_test`);
-    const mig1 = new URL('../../../../packages/db/prisma/migrations/0001_init/migration.sql', import.meta.url).pathname;
-    const mig2 = new URL('../../../../packages/db/prisma/migrations/0002_workflow_job_engine/migration.sql', import.meta.url).pathname;
-    run(`${bin}/psql -h 127.0.0.1 -p ${port} -U postgres -d maas_test -v ON_ERROR_STOP=1 -f ${mig1}`);
-    run(`${bin}/psql -h 127.0.0.1 -p ${port} -U postgres -d maas_test -v ON_ERROR_STOP=1 -f ${mig2}`);
+    const migrations = [
+      '0001_init','0002_workflow_job_engine','0003_workflow_start_idempotency','0004_work_order_report',
+      '0005_work_order_report_review','0006_quote_drafts','0007_quote_versions','0008_invoice_drafts_payments',
+      '0009_payment_allocation_correction_ref','0010_payment_record_reversal','0011_material_ledger'
+    ];
+    for (const m of migrations) {
+      const mig = new URL(`../../../../packages/db/prisma/migrations/${m}/migration.sql`, import.meta.url).pathname;
+      run(`${bin}/psql -h 127.0.0.1 -p ${port} -U postgres -d maas_test -v ON_ERROR_STOP=1 -f ${mig}`);
+    }
 
     process.env.DATABASE_URL = `postgresql://postgres@127.0.0.1:${port}/maas_test?schema=public`;
     const { prisma } = await import('@maas/db');
