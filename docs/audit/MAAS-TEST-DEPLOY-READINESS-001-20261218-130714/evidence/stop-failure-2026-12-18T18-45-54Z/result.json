@@ -1,0 +1,89 @@
+{
+  "status": "FAIL",
+  "startedAt": "2026-12-18T18:45:54.996Z",
+  "finishedAt": "2026-12-18T18:50:09.402Z",
+  "runDir": "/tmp/opencode/maas-e2e-run-2026-12-18T18-45-54-989Z-79651",
+  "config": {
+    "host": "127.0.0.1",
+    "pgPort": 55433,
+    "apiPort": 13101,
+    "webPort": 14173,
+    "monteurPort": 14175,
+    "baseApi": "http://127.0.0.1:13101",
+    "baseWeb": "http://127.0.0.1:14173",
+    "baseMonteur": "http://127.0.0.1:14175",
+    "corsOrigin": "http://127.0.0.1:14173,http://127.0.0.1:14175"
+  },
+  "pids": {
+    "postgres": {
+      "port": 55433,
+      "dataDir": "/tmp/maas-e2e-Yze58X/data",
+      "logFile": "/tmp/maas-e2e-Yze58X/logs/pg.log"
+    },
+    "api": {
+      "pid": 79747,
+      "cmd": "node",
+      "args": [
+        "--import",
+        "tsx",
+        "apps/api/src/index.ts"
+      ],
+      "logFile": "/tmp/maas-e2e-Yze58X/logs/api.log"
+    },
+    "web": {
+      "pid": 79748,
+      "cmd": "npm",
+      "args": [
+        "run",
+        "-w",
+        "@maas/web",
+        "dev",
+        "--",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "14173",
+        "--strictPort"
+      ],
+      "logFile": "/tmp/maas-e2e-Yze58X/logs/web.log"
+    },
+    "monteur": {
+      "pid": 79754,
+      "cmd": "npm",
+      "args": [
+        "run",
+        "-w",
+        "@maas/monteur",
+        "dev",
+        "--",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "14175",
+        "--strictPort"
+      ],
+      "logFile": "/tmp/maas-e2e-Yze58X/logs/monteur.log"
+    },
+    "playwright": {
+      "pid": 79868,
+      "args": [
+        "playwright",
+        "test",
+        "--config=playwright.config.ts",
+        "--reporter=line"
+      ]
+    }
+  },
+  "exitCode": 1,
+  "signal": null,
+  "error": null,
+  "tests": {
+    "rawSummary": [
+      "9 passed (3.6m)"
+    ]
+  },
+  "artifacts": {
+    "logPath": "/tmp/opencode/maas-e2e-run-2026-12-18T18-45-54-989Z-79651/run.log",
+    "resultPath": "/tmp/opencode/maas-e2e-run-2026-12-18T18-45-54-989Z-79651/result.json"
+  }
+}
